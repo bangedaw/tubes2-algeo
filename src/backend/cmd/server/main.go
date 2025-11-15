@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 
-	// INI ADALAH BAGIAN YANG DIPERBAIKI:
 	// Path ini didasarkan pada 'module' di go.mod + path relatif ke pkg/matrix
 	"github.com/IRK-23/algeo2-boelangoesonk/pkg/matrix"
 )
