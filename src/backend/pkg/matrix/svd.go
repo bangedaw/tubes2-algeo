@@ -37,6 +37,10 @@ func SVD(a *Matrix, maxIter int, tolerance float64) (*SVDResult, error) {
 // TruncatedSVD computes truncated (reduced) SVD with k largest singular values
 // This is CRITICAL for LSA and PCA to reduce dimensionality
 func TruncatedSVD(a *Matrix, k int, maxIter int, tolerance float64) (*SVDResult, error) {
+	if k <= 0 {
+		return nil, fmt.Errorf("k must be positive, got %d", k)
+	}
+
 	m := a.rows
 	n := a.cols
 
@@ -196,7 +200,7 @@ func svdViaAAT(a *Matrix, maxIter int, tolerance float64, reduced bool) (*SVDRes
 		U:              u,
 		S:              singularValues,
 		V:              v,
-		SingularMatrix: Diagonal(singularValues),
+		SingularMatrix: makeSigma(m, n, singularValues),
 	}, nil
 }
 
@@ -247,10 +251,23 @@ func extendOrthogonalMatrix(q *Matrix, targetSize int) *Matrix {
 
 // Reconstruct recreates the original matrix from SVD: A ≈ U * Σ * V^T
 func (svd *SVDResult) Reconstruct() *Matrix {
-	// Σ * V^T
-	sigmaVT := Multiply(svd.SingularMatrix, Transpose(svd.V))
-	// U * (Σ * V^T)
-	return Multiply(svd.U, sigmaVT)
+	// U * Σ * V^T = sum over k: σ_k * (u_k * v_k^T)
+	m := svd.U.Rows()
+	n := svd.V.Rows()
+	result := New(m, n)
+
+	for k := 0; k < len(svd.S); k++ {
+		uk := svd.U.GetCol(k)
+		vk := svd.V.GetCol(k)
+		sigma := svd.S[k]
+
+		for i := 0; i < m; i++ {
+			for j := 0; j < n; j++ {
+				result.data[i*result.stride+j] += sigma * uk[i] * vk[j]
+			}
+		}
+	}
+	return result
 }
 
 // ReconstructWithK recreates approximation using only first k singular values

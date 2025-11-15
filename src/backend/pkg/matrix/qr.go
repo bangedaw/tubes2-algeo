@@ -11,8 +11,12 @@ import (
 func QRDecomposition(a *Matrix) (*Matrix, *Matrix, error) {
 	if a.rows < a.cols {
 		return nil, nil, fmt.Errorf("QR decomposition requires rows >= cols, got (%d,%d)", a.rows, a.cols)
+	} 
+	
+	if a.rows > 100 || a.cols > 100 {
+		return HouseholderQR(a)
 	}
-
+	
 	return modifiedGramSchmidt(a)
 }
 
