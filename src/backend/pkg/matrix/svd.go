@@ -9,10 +9,10 @@ import (
 // SVDResult stores the result of Singular Value Decomposition
 // A = U * Σ * V^T
 type SVDResult struct {
-	U             *Matrix   // Left singular vectors (m x m) or (m x k) for reduced
-	S             []float64 // Singular values (sorted descending)
-	V             *Matrix   // Right singular vectors (n x n) or (n x k) for reduced
-	SingularMatrix *Matrix  // Diagonal matrix Σ for convenience
+	U              *Matrix   // Left singular vectors (m x m) or (m x k) for reduced
+	S              []float64 // Singular values (sorted descending)
+	V              *Matrix   // Right singular vectors (n x n) or (n x k) for reduced
+	SingularMatrix *Matrix   // Diagonal matrix Σ for convenience
 }
 
 // SVD performs full Singular Value Decomposition using eigendecomposition
@@ -101,12 +101,12 @@ func svdViaATA(a *Matrix, maxIter int, tolerance float64, reduced bool) (*SVDRes
 			// u_j = (A * v_j) / σ_j
 			vj := v.GetCol(j)
 			uj := MultiplyVector(a, vj)
-			
+
 			// Normalize by singular value
 			for i := 0; i < m; i++ {
 				uj[i] /= singularValues[j]
 			}
-			
+
 			u.SetCol(j, uj)
 		} else {
 			// For zero singular values, set corresponding u column to zero
@@ -125,8 +125,19 @@ func svdViaATA(a *Matrix, maxIter int, tolerance float64, reduced bool) (*SVDRes
 		U:              u,
 		S:              singularValues,
 		V:              v,
-		SingularMatrix: Diagonal(singularValues),
+		SingularMatrix: makeSigma(m, n, singularValues),
 	}, nil
+}
+
+func makeSigma(m, n int, values []float64) *Matrix {
+	sigma := New(m, n) // Buat matriks m x n
+	k := len(values)
+	for i := 0; i < k; i++ {
+		if i < m && i < n { // Pastikan tidak out of bounds
+			sigma.Set(i, i, values[i])
+		}
+	}
+	return sigma
 }
 
 // svdViaAAT computes SVD by eigendecomposition of A * A^T
@@ -162,12 +173,12 @@ func svdViaAAT(a *Matrix, maxIter int, tolerance float64, reduced bool) (*SVDRes
 			// v_j = (A^T * u_j) / σ_j
 			uj := u.GetCol(j)
 			vj := MultiplyVector(Transpose(a), uj)
-			
+
 			// Normalize by singular value
 			for i := 0; i < n; i++ {
 				vj[i] /= singularValues[j]
 			}
-			
+
 			v.SetCol(j, vj)
 		} else {
 			// For zero singular values, set corresponding v column to zero
@@ -198,7 +209,7 @@ func extendOrthogonalMatrix(q *Matrix, targetSize int) *Matrix {
 	}
 
 	extended := New(targetSize, targetSize)
-	
+
 	// Copy existing columns
 	for j := 0; j < currentCols; j++ {
 		col := q.GetCol(j)
@@ -429,7 +440,7 @@ func PseudoInverse(a *Matrix, maxIter int, tolerance float64) (*Matrix, error) {
 	m := svd.U.Rows()
 	n := svd.V.Rows()
 	sigmaPlusMatrix := New(n, m) // Note: transposed dimensions
-	
+
 	for i := 0; i < min(n, m); i++ {
 		if i < len(sigmaInv) {
 			sigmaPlusMatrix.data[i*sigmaPlusMatrix.stride+i] = sigmaInv[i]
@@ -496,7 +507,7 @@ func (svd *SVDResult) GetTopKSingularPairs(k int) []SingularValuePair {
 // SortSingularValues sorts singular values and corresponding vectors in descending order
 func (svd *SVDResult) SortSingularValues() {
 	n := len(svd.S)
-	
+
 	// Create index array
 	indices := make([]int, n)
 	for i := 0; i < n; i++ {
