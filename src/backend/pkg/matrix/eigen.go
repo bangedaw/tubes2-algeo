@@ -286,14 +286,12 @@ func symmetricEigenQR(a *Matrix, maxIter int, tolerance float64) ([]float64, *Ma
 		// Check convergence: off-diagonal elements should approach zero
 		offDiagNorm := 0.0
 		for i := 0; i < n; i++ {
-			for j := 0; j < n; j++ {
-				if i != j {
-					val := ak.data[i*ak.stride+j]
-					offDiagNorm += val * val
-				}
+			for j := i + 1; j < n; j++ {
+				val := ak.data[i*ak.stride+j]
+				offDiagNorm += val * val
 			}
 		}
-		offDiagNorm = math.Sqrt(offDiagNorm)
+		offDiagNorm = math.Sqrt(offDiagNorm * 2)
 
 		if offDiagNorm < tolerance {
 			break
@@ -476,7 +474,7 @@ func luDecomposition(a *Matrix) (*Matrix, []int, error) {
 		for i := k + 1; i < n; i++ {
 			// Store multiplier in lower triangular part
 			lu.data[i*lu.stride+k] /= lu.data[k*lu.stride+k]
-			
+
 			// Update remaining submatrix
 			for j := k + 1; j < n; j++ {
 				lu.data[i*lu.stride+j] -= lu.data[i*lu.stride+k] * lu.data[k*lu.stride+j]
@@ -514,7 +512,7 @@ func solveLU(lu *Matrix, perm []int, b []float64) ([]float64, error) {
 		if math.Abs(diag) < 1e-15 {
 			return nil, fmt.Errorf("singular matrix: zero diagonal at row %d", i)
 		}
-		
+
 		sum := y[i]
 		for j := i + 1; j < n; j++ {
 			sum -= lu.data[i*lu.stride+j] * x[j]
@@ -556,7 +554,7 @@ func normalizeVector(v []float64) []float64 {
 	if norm < 1e-15 {
 		return v
 	}
-	
+
 	result := make([]float64, len(v))
 	for i := 0; i < len(v); i++ {
 		result[i] = v[i] / norm

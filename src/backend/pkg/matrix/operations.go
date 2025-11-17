@@ -49,18 +49,33 @@ func Multiply(a, b *Matrix) *Matrix {
 			a.rows, a.cols, b.rows, b.cols))
 	}
 
-	result := New(a.rows, b.cols)
-	for i := 0; i < a.rows; i++ {
-		for j := 0; j < b.cols; j++ {
-			sum := 0.0
-			for k := 0; k < a.cols; k++ {
-				// A(i, k) * B(k, j)
-				sum += a.data[i*a.stride+k] * b.data[k*b.stride+j]
+	if a.rows > 64 && a.cols > 64 {
+		bt := Transpose(b)
+		result := New(a.rows, b.cols)
+
+		for i := 0; i < a.rows; i++ {
+			for j := 0; j < b.cols; j++ {
+				sum := 0.0
+				for k := 0; k < a.cols; k++ {
+					sum += a.data[i*a.stride+k] * bt.data[j*bt.stride+k]
+				}
+				result.data[i*result.stride+j] = sum
 			}
-			result.data[i*result.stride+j] = sum
 		}
+		return result
+	} else {
+		result := New(a.rows, b.cols)
+        for i := 0; i < a.rows; i++ {
+            for j := 0; j < b.cols; j++ {
+                sum := 0.0
+                for k := 0; k < a.cols; k++ {
+                    sum += a.data[i*a.stride+k] * b.data[k*b.stride+j]
+                }
+                result.data[i*result.stride+j] = sum
+            }
+        }
+		return result
 	}
-	return result
 }
 
 // MultiplyVector performs matrix-vector multiplication: result = A * v
