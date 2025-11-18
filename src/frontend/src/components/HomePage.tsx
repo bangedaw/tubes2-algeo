@@ -277,7 +277,7 @@ export function HomePage() {
         <div className="absolute inset-0 bg-black/70" />
         <div className="relative z-10 mx-auto max-w-5xl px-4 pt-20 pb-32 text-center text-white sm:px-6 lg:px-8">
           <h1>Discover Your Next Favorite Book</h1>
-          <p className="mt-4 text-xl text-[#D5B893]">Explore thousands of books from every genre</p>
+          <p className="mt-4 text-xl text-[#D5B893]">Where Every Book Finds Its Light.</p>
         </div>
       </section>
 
