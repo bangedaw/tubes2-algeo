@@ -7,8 +7,8 @@ services:
       dockerfile: Dockerfile
     container_name: eigenpustaka-backend
     environment:
-      - BACKEND_HTTP_ADDR=:8080
-      - DATA_DIR=/data
+      - PORT=8080
+      - DATASET_PATH=/data
     ports:
       - "8080:8080"
     volumes:
@@ -19,7 +19,7 @@ services:
       context: ./src/frontend
       dockerfile: Dockerfile
       args:
-        - VITE_API_BASE_URL=http://localhost:8080
+        - VITE_API_URL=http://backend:8080/api
     container_name: eigenpustaka-frontend
     ports:
       - "5173:80"
