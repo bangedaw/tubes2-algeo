@@ -39,7 +39,7 @@ func (model *PCAModel) FindSimilarImages(queryCoeffs []float64, topN int) []Sear
 	}
 	// Sort by Distance Ascending
 	sort.Slice(results, func(i, j int) bool {
-		return results[i].Similarity < results[j].Similarity
+		return results[i].Similarity > results[j].Similarity
 	})
 
 	if topN > len(results) {

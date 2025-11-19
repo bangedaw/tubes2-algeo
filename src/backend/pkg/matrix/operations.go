@@ -65,15 +65,15 @@ func Multiply(a, b *Matrix) *Matrix {
 		return result
 	} else {
 		result := New(a.rows, b.cols)
-        for i := 0; i < a.rows; i++ {
-            for j := 0; j < b.cols; j++ {
-                sum := 0.0
-                for k := 0; k < a.cols; k++ {
-                    sum += a.data[i*a.stride+k] * b.data[k*b.stride+j]
-                }
-                result.data[i*result.stride+j] = sum
-            }
-        }
+		for i := 0; i < a.rows; i++ {
+			for j := 0; j < b.cols; j++ {
+				sum := 0.0
+				for k := 0; k < a.cols; k++ {
+					sum += a.data[i*a.stride+k] * b.data[k*b.stride+j]
+				}
+				result.data[i*result.stride+j] = sum
+			}
+		}
 		return result
 	}
 }

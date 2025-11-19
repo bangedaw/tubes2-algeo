@@ -36,14 +36,9 @@ func LoadDatasetImages(rootPath string) (map[string]image.Image, error) {
 		return nil, fmt.Errorf("failed to read covers directory: %w", err)
 	}
 
-	count := 0
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
-		}
-
-		if count >= 50 {
-			break
 		}
 
 		name := entry.Name()
@@ -60,7 +55,6 @@ func LoadDatasetImages(rootPath string) (map[string]image.Image, error) {
 		}
 
 		images[name] = img
-		count++
 	}
 	return images, nil
 }

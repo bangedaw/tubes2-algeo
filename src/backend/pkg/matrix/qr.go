@@ -11,13 +11,13 @@ import (
 func QRDecomposition(a *Matrix) (*Matrix, *Matrix, error) {
 	if a.rows < a.cols {
 		return nil, nil, fmt.Errorf("QR decomposition requires rows >= cols, got (%d,%d)", a.rows, a.cols)
-	} 
-	
+	}
+
 	if a.rows > 100 || a.cols > 100 {
 		return HouseholderQR(a)
 	}
-	
-	return modifiedGramSchmidt(a)
+
+	return HouseholderQR(a)
 }
 
 // modifiedGramSchmidt performs Modified Gram-Schmidt QR decomposition
@@ -125,7 +125,7 @@ func HouseholderQR(a *Matrix) (*Matrix, *Matrix, error) {
 
 	// Work with a copy
 	r := a.Copy()
-	
+
 	// Q will be accumulated as product of Householder reflectors
 	q := Identity(m)
 
@@ -331,7 +331,7 @@ func VerifyQR(a, q, r *Matrix) (float64, error) {
 	errorOrth := FrobeniusNorm(Sub(qtq, identity))
 
 	maxError := math.Max(errorQR, errorOrth)
-	
+
 	if maxError > 1e-8 {
 		return maxError, fmt.Errorf("QR verification failed with error %.2e", maxError)
 	}
@@ -358,14 +358,14 @@ func IsUpperTriangular(a *Matrix, tolerance float64) bool {
 // IsOrthogonal checks if Q^T * Q ≈ I
 func IsOrthogonal(q *Matrix, tolerance float64) bool {
 	qtq := Multiply(Transpose(q), q)
-	
+
 	for i := 0; i < qtq.rows; i++ {
 		for j := 0; j < qtq.cols; j++ {
 			expected := 0.0
 			if i == j {
 				expected = 1.0
 			}
-			
+
 			actual := qtq.data[i*qtq.stride+j]
 			if math.Abs(actual-expected) > tolerance {
 				return false
@@ -400,7 +400,7 @@ func FullQR(a *Matrix) (*Matrix, *Matrix, error) {
 
 	// Extend Q to be square by adding orthonormal columns
 	qFull := New(m, m)
-	
+
 	// Copy reduced Q
 	for j := 0; j < n; j++ {
 		col := qReduced.GetCol(j)

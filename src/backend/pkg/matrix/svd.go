@@ -53,9 +53,9 @@ func TruncatedSVD(a *Matrix, k int, maxIter int, tolerance float64) (*SVDResult,
 	var err error
 
 	if m >= n {
-		result, err = svdViaATA(a, maxIter, tolerance, false)
+		result, err = svdViaATA(a, maxIter, tolerance, true)
 	} else {
-		result, err = svdViaAAT(a, maxIter, tolerance, false)
+		result, err = svdViaAAT(a, maxIter, tolerance, true)
 	}
 
 	if err != nil {

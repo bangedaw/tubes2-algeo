@@ -24,20 +24,22 @@ func TrainPCA(X *matrix.Matrix, k int) (*PCAModel, error) {
 	meanVector := matrix.ComputeRowMeans(X)
 
 	// 2. Normalize Data: Center the data (X' = X - μ)
-	XCentered := matrix.New(rows, cols)
 	for j := 0; j < cols; j++ {
-		col := X.GetCol(j)
-		centeredCol := matrix.VectorSub(col, meanVector)
-		XCentered.SetCol(j, centeredCol)
+		for i := 0; i < rows; i++ {
+			val := X.At(i, j) - meanVector[i]
+			X.Set(i, j, val)
+		}
 	}
 
 	// 3. Compute SVD on Centered Data
-	svdResult, err := matrix.TruncatedSVD(XCentered, k, 30, 1e-5)
+	svdResult, err := matrix.TruncatedSVD(X, k, 30, 1e-5)
 	if err != nil {
 		return nil, fmt.Errorf("PCA training failed during SVD: %w", err)
 	}
 
 	Uk := svdResult.U
+	UkT := matrix.Transpose(Uk)
+	projectedData := matrix.Multiply(UkT, X)
 
-	return &PCAModel{MeanVector: meanVector, EigenFaces: Uk}, nil
+	return &PCAModel{MeanVector: meanVector, EigenFaces: Uk, ProjectedData: projectedData}, nil
 }
