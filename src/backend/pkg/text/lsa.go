@@ -19,20 +19,29 @@ type LSAModel struct {
 
 func TrainLSA(documents map[string]string, k int) (*LSAModel, error) {
 	td := BuildTermDocumentMatrix(documents)
-	tfidf := ComputeTFIDF(td)
 
-	svd, err := matrix.TruncatedSVD(tfidf, k, 1000, 1e-9)
-	if err != nil {
-		return nil, fmt.Errorf("SVD failed: %V", err)
+	if td.NumDocs < k {
+		k = td.NumDocs
+	}
+	if td.NumTerms < k {
+		k = td.NumTerms
 	}
 
+	tfidf := ComputeTFIDF(td)
+
+	svd, err := matrix.TruncatedSVD(tfidf, k, 5000, 1e-6)
+	if err != nil {
+		return nil, fmt.Errorf("SVD failed: %v", err)
+	}
+
+	actualK := len(svd.S)
 	docEmbeddings := matrix.Multiply(svd.V, svd.SingularMatrix)
 	docEmbeddingsNorm := matrix.NormalizeRows(docEmbeddings)
 	termEmbeddings := matrix.Multiply(svd.U, svd.SingularMatrix)
 
 	return &LSAModel{
 		SVD:                svd,
-		K:                  k,
+		K:                  actualK,
 		TermToIndex:        td.TermToIndex,
 		IndexToTerm:        td.IndexToTerm,
 		DocToIndex:         td.DocToIndex,
@@ -79,12 +88,17 @@ func (lsa *LSAModel) FindSimilarDocuments(docID string, k int) ([]string, []floa
 		similarities[i] = matrix.CosineSimilarity(queryEmb, docEmb)
 	}
 
+	if k >= n {
+		k = n - 1
+	}
 	topIndices := matrix.TopK(similarities, k+1)
+
 	results := make([]string, 0, k)
 	scores := make([]float64, 0, k)
 
 	queryIdx := lsa.DocToIndex[docID]
 	for _, idx := range topIndices {
+		// Skip dokumen itu sendiri
 		if idx != queryIdx && len(results) < k {
 			results = append(results, lsa.IndexToDoc[idx])
 			scores = append(scores, similarities[idx])
@@ -108,6 +122,10 @@ func (lsa *LSAModel) QueryDocument(content string) ([]float64, error) {
 	}
 
 	totalTerms := float64(len(tokens))
+	if totalTerms == 0 {
+		totalTerms = 1
+	}
+
 	for term, freq := range termFreq {
 		if termIdx, exists := lsa.TermToIndex[term]; exists {
 			tf := float64(freq) / totalTerms
@@ -116,11 +134,12 @@ func (lsa *LSAModel) QueryDocument(content string) ([]float64, error) {
 	}
 
 	qU := matrix.MultiplyVector(matrix.Transpose(lsa.SVD.U), queryVec)
-	queryEmb := make([]float64, lsa.K)
-	for i := 0; i < lsa.K; i++ {
-		if lsa.SVD.S[i] > 1e-10 {
-			queryEmb[i] = qU[i] / lsa.SVD.S[i]
-		}
+
+	actualK := len(lsa.SVD.S)
+	queryEmb := make([]float64, actualK)
+
+	for i := 0; i < actualK; i++ {
+		queryEmb[i] = qU[i]
 	}
 
 	queryEmb = matrix.NormalizeVector(queryEmb)
@@ -139,6 +158,10 @@ func (lsa *LSAModel) SearchByQuery(query string, k int) ([]string, []float64, er
 	for i := 0; i < n; i++ {
 		docEmb := lsa.DocumentEmbeddings.GetRow(i)
 		similarities[i] = matrix.CosineSimilarity(queryEmb, docEmb)
+	}
+
+	if k > n {
+		k = n
 	}
 
 	topIndices := matrix.TopK(similarities, k)
