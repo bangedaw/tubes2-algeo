@@ -1,27 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Paperclip,
-  X,
-  Moon,
-  Sun,
-} from "lucide-react";
+// HAPUS BookOpen dari import karena tidak dipakai
+import { Search, ChevronLeft, ChevronRight, Paperclip, X, AlertCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import libraryBackground from "../assets/bgpic.jpg";
-
 import { Button } from "./ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription
 } from "./ui/dialog";
 import { ImageWithFallback } from "../figma/ImageWithFallback";
-import { usePersistentDarkMode } from "../hooks/usePersistentDarkMode";
 import { getBooks } from "../services/bookService";
 import { type Book } from "../types/book";
 
@@ -36,70 +21,56 @@ export function HomePage() {
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [uploadedText, setUploadedText] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const { isDarkMode, setIsDarkMode } = usePersistentDarkMode();
-
+  
+  // State Data
   const [books, setBooks] = useState<Book[]>([]);
   const [totalBooks, setTotalBooks] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
+  // Filter Logic
   const filteredBooks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) {
-      return books;
-    }
-    return books.filter((book) => {
-      return book.title.toLowerCase().includes(query);
-    });
+    if (!query) return books;
+    return books.filter((book) => book.title.toLowerCase().includes(query));
   }, [books, searchQuery]);
 
+  // Pagination Logic
   const effectivePage = Math.min(Math.max(1, currentPage), Math.max(totalPages, 1));
   const currentPageStartIndex = (effectivePage - 1) * BOOKS_PER_PAGE;
   const displayStart = filteredBooks.length === 0 ? 0 : currentPageStartIndex + 1;
-  const displayEnd =
-    filteredBooks.length === 0
-      ? 0
-      : Math.min(currentPageStartIndex + filteredBooks.length, totalBooks);
+  const displayEnd = filteredBooks.length === 0 ? 0 : Math.min(currentPageStartIndex + filteredBooks.length, totalBooks);
 
+  // Fetch Data
   useEffect(() => {
     let isMounted = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsLoading(true);
     setFetchError(null);
 
     getBooks(effectivePage, BOOKS_PER_PAGE)
       .then((response) => {
-        if (!isMounted) {
-          return;
-        }
+        if (!isMounted) return;
         setBooks(response.data);
         setTotalBooks(response.total);
         setTotalPages(response.totalPages || 1);
       })
       .catch((error) => {
-        if (!isMounted) {
-          return;
-        }
+        if (!isMounted) return;
+        // Set error message
         setFetchError(error.message || "Failed to load books.");
         setBooks([]);
-        setTotalBooks(0);
-        setTotalPages(1);
       })
       .finally(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
+        if (isMounted) setIsLoading(false);
       });
 
-    return () => {
-      isMounted = false;
-    };
+    return () => { isMounted = false; };
   }, [effectivePage]);
 
-  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(event.target.value);
+  // Handlers
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value);
     setCurrentPage(1);
   };
 
@@ -107,453 +78,196 @@ export function HomePage() {
     setUploadedFileName(file.name);
     if (file.type.startsWith("image/")) {
       const reader = new FileReader();
-      reader.onload = () => {
-        setUploadedImage(reader.result as string);
-        setUploadedText(null);
-      };
+      reader.onload = () => { setUploadedImage(reader.result as string); setUploadedText(null); };
       reader.readAsDataURL(file);
-    } else if (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt")) {
+    } else {
       const reader = new FileReader();
-      reader.onload = () => {
-        setUploadedText(reader.result as string);
-        setUploadedImage(null);
-      };
+      reader.onload = () => { setUploadedText(reader.result as string); setUploadedImage(null); };
       reader.readAsText(file);
     }
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      processFile(file);
-    }
-  };
-
-  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = () => {
-    setIsDragging(false);
-  };
-
-  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setIsDragging(false);
-    const file = event.dataTransfer.files?.[0];
-    if (file) {
-      processFile(file);
-    }
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files?.[0]) processFile(e.target.files[0]);
   };
 
   const clearUpload = () => {
     setUploadedFileName(null);
     setUploadedImage(null);
     setUploadedText(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  };
-
-  const handlePageChange = (page: number) => {
-    if (page >= 1 && page <= Math.max(totalPages, 1)) {
-      setCurrentPage(page);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-
-  const paginationValues = useMemo(() => {
-    const pages: (number | string)[] = [];
-
-    if (totalPages <= 5) {
-      for (let i = 1; i <= totalPages; i += 1) {
-        pages.push(i);
-      }
-      return pages;
-    }
-
-    pages.push(1);
-
-    if (effectivePage > 3) {
-      pages.push("left-ellipsis");
-    }
-
-    const start = Math.max(2, effectivePage - 1);
-    const end = Math.min(totalPages - 1, effectivePage + 1);
-
-    for (let i = start; i <= end; i += 1) {
-      pages.push(i);
-    }
-
-    if (effectivePage < totalPages - 2) {
-      pages.push("right-ellipsis");
-    }
-
-    pages.push(totalPages);
-    return pages;
-  }, [effectivePage, totalPages]);
-
-  const darkModeBackground = isDarkMode ? "bg-[#1a1a1a]" : "bg-white";
-  const booksSectionBackground = isDarkMode ? "bg-[#2d2d2d]" : "bg-white";
-  const headingColor = isDarkMode ? "text-[#D5B893]" : "text-[#25344F]";
-  const subHeadingColor = isDarkMode ? "text-[#9ca3af]" : "text-[#617891]";
-
-  const renderUploadState = () => {
-    if (uploadedImage) {
-      return (
-        <div className="flex flex-col gap-4">
-          <div className="relative aspect-[3/4] rounded-lg border-2 border-[#25344F]/60 bg-white shadow-md">
-            <ImageWithFallback
-              src={uploadedImage}
-              alt="Uploaded preview"
-              className="h-full w-full rounded-lg object-cover"
-            />
-          </div>
-          <Button className="w-full rounded-lg bg-[#25344F] text-white hover:bg-[#1a253a]">
-            Search by Image
-          </Button>
-        </div>
-      );
-    }
-
-    if (uploadedText) {
-      return (
-        <div className="flex flex-col gap-4">
-          <div className="rounded-lg border border-[#25344F]/30 bg-white">
-            <div className="flex items-center gap-2 border-b border-[#D5B893] px-4 py-2">
-              <Paperclip className="h-5 w-5 text-[#617891]" />
-              <span className="text-sm text-[#25344F]">{uploadedFileName}</span>
-            </div>
-            <div className="max-h-96 overflow-auto p-4">
-              <pre className="whitespace-pre-wrap font-mono text-sm text-[#617891]">
-                {uploadedText}
-              </pre>
-            </div>
-          </div>
-          <Button className="w-full rounded-lg bg-[#25344F] text-white hover:bg-[#1a253a]">
-            Search by Content
-          </Button>
-        </div>
-      );
-    }
-
-    return (
-      <div
-        className={`flex h-64 flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed ${
-          isDragging ? "border-[#25344F] bg-[#25344F]/5" : "border-[#D5B893]"
-        } transition-colors duration-500`}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <Paperclip className="h-10 w-10 text-[#617891]" />
-        <div className="text-center">
-          <p className="text-[#25344F]">Klik atau drag file untuk upload</p>
-          <p className="text-sm text-[#617891]">PNG, JPG, JPEG, atau TXT (MAX. 5MB)</p>
-        </div>
-        <Button
-          variant="outline"
-          className="rounded-lg border-[#25344F] text-[#25344F] hover:bg-[#25344F]/5"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          Pilih File
-        </Button>
-      </div>
-    );
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
-    <div className={`min-h-screen ${darkModeBackground} transition-colors duration-500`}>
-      <section
-        className="relative overflow-hidden rounded-b-3xl"
-        style={{
-          backgroundImage: `url(${libraryBackground})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundColor: "#25344F",
-        }}
-      >
-        <div className="absolute inset-0 bg-black/70" />
-        <div className="relative z-10 mx-auto max-w-5xl px-4 pt-20 pb-32 text-center text-white sm:px-6 lg:px-8">
-          <h1>Discover Your Next Favorite Book</h1>
-          <p className="mt-4 text-xl text-[#D5B893]">Where Every Book Finds Its Light.</p>
+    <div className="min-h-screen text-white selection:bg-[#ff4500] selection:text-white pb-20">
+      
+      {/* HERO SECTION */}
+      <section className="relative pt-32 pb-20 px-6 text-center overflow-hidden">
+        {/* Decorative Glow */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-[#ff4500] rounded-full blur-[120px] opacity-20 pointer-events-none" />
+        
+        <div className="relative z-10 space-y-6">
+          <h1 className="text-5xl md:text-7xl font-bold tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white to-white/60 drop-shadow-sm">
+            Discover Your Next <br />
+            <span className="italic text-[#ff4500]">Obsession</span>
+          </h1>
+          <p className="text-lg md:text-xl text-white/60 max-w-2xl mx-auto font-light">
+            Explore a universe of stories powered by Eigen-based semantic search.
+          </p>
         </div>
       </section>
 
-      <div className="px-4 sm:px-6 lg:px-8">
-        <div
-          className={`sticky top-0 z-50 -mt-12 rounded-2xl px-4 py-4 shadow-2xl transition-colors duration-500 sm:px-6 ${
-            isDarkMode ? "bg-[#1a1a1a]" : "bg-[#25344F]"
-          }`}
-        >
-            <div className="flex flex-col gap-4 md:flex-row md:items-center">
-              <div
-                className="flex flex-1 items-center gap-3 rounded-full px-4 py-3 transition-all duration-300"
-                style={{
-                  backgroundColor: isDarkMode ? "#2d2d2d" : "#ffffff",
-                  border: isDarkMode ? "1px solid #404040" : "1px solid #e5e7eb",
-                  boxShadow: "0 1px 3px rgba(0, 0, 0, 0.1)",
-                }}
-              >
-                <Search
-                  className="h-5 w-5 flex-shrink-0"
-                  style={{ color: isDarkMode ? "#9ca3af" : "#6b7280" }}
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={handleSearchChange}
-                  placeholder="Search books..."
-                  aria-label="Search books"
-                  className="search-input flex-1 bg-transparent text-base outline-none transition-colors duration-300"
-                  style={{
-                    color: isDarkMode ? "#f3f4f6" : "#25344F",
-                    caretColor: isDarkMode ? "#D5B893" : "#25344F",
-                  }}
-                />
-                <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
-                  <DialogTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Upload file"
-                      title="Upload image or text file"
-                      className={`rounded-full p-2.5 text-base transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D5B893] ${
-                        isDarkMode
-                          ? "text-white hover:bg-white/10 hover:text-[#D5B893]"
-                          : "text-[#617891] hover:bg-[#617891]/10 hover:text-[#25344F]"
-                      }`}
+      {/* SEARCH BAR CONTAINER */}
+      <div className="px-4 sm:px-6 lg:px-8 sticky top-6 z-50">
+        <div className="max-w-3xl mx-auto glass-panel rounded-full p-2 shadow-2xl shadow-black/50 transition-all duration-300 focus-within:shadow-[#ff4500]/20 focus-within:border-[#ff4500]/30">
+          <div className="flex items-center gap-3 px-2">
+            <Search className="w-5 h-5 text-white/40 ml-2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={handleSearchChange}
+              placeholder="Search by title, author, or keyword..."
+              className="flex-1 bg-transparent border-none outline-none text-white placeholder-white/40 h-10"
+            />
+            
+            {/* UPLOAD DIALOG */}
+            <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+              <DialogTrigger asChild>
+                <button className="p-2 rounded-full hover:bg-white/10 text-white/60 hover:text-[#ff4500] transition-colors">
+                  <Paperclip className="w-5 h-5" />
+                </button>
+              </DialogTrigger>
+              <DialogContent className="bg-[#0f0f0f] border border-white/10 text-white sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle className="text-xl font-serif">Visual & Text Search</DialogTitle>
+                  <DialogDescription className="text-white/50">
+                    Upload a book cover or text snippet to find similar books.
+                  </DialogDescription>
+                </DialogHeader>
+                
+                <div className="space-y-4 mt-4">
+                  {uploadedImage || uploadedText ? (
+                    <div className="relative rounded-xl overflow-hidden border border-white/10 bg-black/20 p-4">
+                        <button onClick={clearUpload} className="absolute top-2 right-2 p-1 bg-black/50 rounded-full hover:bg-red-500/80 transition-colors">
+                            <X className="w-4 h-4" />
+                        </button>
+                        {uploadedImage && (
+                            <img src={uploadedImage} alt="Preview" className="w-full h-48 object-contain rounded-lg" />
+                        )}
+                        {uploadedText && (
+                            <div className="h-48 overflow-auto text-xs font-mono text-white/70 bg-black/40 p-2 rounded">
+                                {uploadedText}
+                            </div>
+                        )}
+                        <p className="text-xs text-center mt-2 text-[#ff4500]">{uploadedFileName}</p>
+                    </div>
+                  ) : (
+                    <div 
+                        onClick={() => fileInputRef.current?.click()}
+                        className="border-2 border-dashed border-white/10 rounded-xl h-48 flex flex-col items-center justify-center cursor-pointer hover:border-[#ff4500]/50 hover:bg-[#ff4500]/5 transition-all gap-3 group"
                     >
-                      <Paperclip className="h-5 w-5 transition-transform duration-200 hover:scale-110" />
-                    </button>
-                  </DialogTrigger>
-                  <DialogContent
-                    className="max-w-lg rounded-2xl p-6 shadow-lg"
-                    style={{
-                      backgroundColor: isDarkMode ? "#1f1f1f" : "#ffffff",
-                    }}
-                  >
-                    <DialogHeader>
-                      <DialogTitle
-                        style={{ color: isDarkMode ? "#D5B893" : "#25344F" }}
-                      >
-                        Upload File
-                      </DialogTitle>
-                      <DialogDescription
-                        style={{ color: isDarkMode ? "#9ca3af" : "#617891" }}
-                      >
-                        Upload an image or text file to search for matching books
-                      </DialogDescription>
-                    </DialogHeader>
-                    {(uploadedImage || uploadedText) && (
-                      <button
-                        type="button"
-                        onClick={clearUpload}
-                        className="absolute right-4 top-4 rounded-full p-1.5 text-[#6b7280] transition-all duration-200 hover:scale-110 hover:text-[#25344F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#25344F]/40"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                    <label
-                    htmlFor="file-upload"
-                    className="block cursor-pointer"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    {renderUploadState()}
-                  </label>
-                  <input
-                    ref={fileInputRef}
-                    id="file-upload"
-                    type="file"
-                    accept="image/png,image/jpeg,image/jpg,.txt,text/plain"
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                </DialogContent>
-              </Dialog>
-            </div>
-            <div className="flex items-center justify-end">
-              <div
-                onClick={() => setIsDarkMode(!isDarkMode)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setIsDarkMode(!isDarkMode);
-                  }
-                }}
-                role="switch"
-                aria-checked={isDarkMode}
-                tabIndex={0}
-                className="relative flex w-20 items-center justify-between rounded-full px-1 py-1 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#D5B893]"
-                style={{
-                  height: "36px",
-                  backgroundColor: isDarkMode ? "#25344F" : "#f3f4f6",
-                  cursor: "pointer",
-                }}
-              >
-                <Sun
-                  className="z-10 h-4 w-4 transition-colors duration-300"
-                  style={{
-                    color: isDarkMode ? "#9ca3af" : "#D5B893",
-                    marginLeft: "4px",
-                  }}
-                />
-                <div
-                  className="absolute rounded-full shadow-md transition-all duration-300"
-                  style={{
-                    width: "28px",
-                    height: "28px",
-                    left: "4px",
-                    top: "4px",
-                    backgroundColor: isDarkMode ? "#1a1a1a" : "#ffffff",
-                    transform: isDarkMode ? "translateX(44px)" : "translateX(0px)",
-                  }}
-                />
-                <Moon
-                  className="z-10 h-4 w-4 transition-colors duration-300"
-                  style={{
-                    color: isDarkMode ? "#D5B893" : "#9ca3af",
-                    marginRight: "4px",
-                  }}
-                />
-              </div>
-            </div>
+                        <div className="p-3 rounded-full bg-white/5 group-hover:scale-110 transition-transform">
+                            <Paperclip className="w-6 h-6 text-white/40" />
+                        </div>
+                        <p className="text-sm text-white/40">Click to upload image or text</p>
+                    </div>
+                  )}
+                  <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} accept="image/*,.txt" />
+                  
+                  <Button className="w-full blood-button h-12 text-base">
+                    {uploadedImage ? "Find Similar Covers" : "Analyze Text"}
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
           </div>
         </div>
       </div>
 
-      <section
-        className={`relative z-10 -mt-8 min-h-screen rounded-t-3xl px-4 pb-16 pt-16 sm:px-6 lg:px-8 ${booksSectionBackground} transition-colors duration-500`}
-      >
-        <div className="mx-auto max-w-6xl">
-          <div className="flex flex-col gap-2 pb-8">
-            <h2 className={headingColor}>All Books</h2>
-            <p className={subHeadingColor}>
-              Showing {displayStart}-{displayEnd} of {totalBooks} books
-            </p>
-          </div>
-
-          {fetchError && (
-            <div className="mb-6 rounded-2xl border border-[#632024] bg-[#632024]/10 p-6 text-[#632024]">
-              {fetchError}
-            </div>
-          )}
-
-          {isLoading ? (
-            <div className="flex items-center justify-center rounded-2xl border border-dashed border-[#D5B893] p-12 text-[#617891]">
-              Loading books...
-            </div>
-          ) : filteredBooks.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D5B893] p-8 text-center text-[#617891]">
-              No books match your search.
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4">
-              {filteredBooks.map((book) => (
-                <button
-                  key={book.id}
-                  type="button"
-                  onClick={() => navigate(`/book/${book.id}`)}
-                  className={`flex flex-col gap-3 rounded-2xl p-4 shadow-md transition-colors duration-500 hover:scale-105 ${
-                    isDarkMode ? "bg-[#1f1f1f]" : "bg-white"
-                  }`}
-                  style={{
-                    transitionProperty: "transform, background-color, color, border-color",
-                  }}
-                >
-                  <div className="aspect-[2/3] w-full overflow-hidden rounded-lg shadow-md">
-                    <ImageWithFallback
-                      src={book.coverFile}
-                      alt={book.title}
-                      className="h-full w-full rounded-lg object-cover"
-                    />
-                  </div>
-                  <div className="flex flex-col text-left">
-                    <h3
-                      className="mb-1 line-clamp-2 font-semibold transition-colors duration-500"
-                      style={{ color: isDarkMode ? "#D5B893" : "#25344F" }}
-                    >
-                      {book.title}
-                    </h3>
-                    <p
-                      className="text-sm transition-colors duration-500"
-                      style={{ color: isDarkMode ? "#9ca3af" : "#617891" }}
-                    >
-                      {book.similarity}% Match
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {totalPages > 1 && (
-            <div className="mt-12 flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                onClick={() => handlePageChange(effectivePage - 1)}
-                disabled={effectivePage === 1}
-                className={`h-12 min-w-[3rem] rounded-2xl border-2 transition-colors duration-500 ${
-                  effectivePage === 1
-                    ? "border-[#D5D5D5] bg-white text-[#9ca3af]"
-                    : `${
-                        isDarkMode ? "bg-[#3a3a3a] text-[#D5B893]" : "bg-white text-[#25344F]"
-                      } border-[#D5B893]`
-                }`}
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </Button>
-              {paginationValues.map((value) =>
-                typeof value === "string" ? (
-                  <span
-                    key={value + effectivePage}
-                    className={`px-2 text-sm ${
-                      isDarkMode ? "text-[#D5B893]" : "text-[#617891]"
-                    }`}
-                  >
-                    ...
-                  </span>
-                ) : (
-                  <Button
-                    key={value}
-                    variant="outline"
-                    onClick={() => handlePageChange(value)}
-                    className={`h-12 min-w-[3rem] rounded-2xl border-2 transition-colors duration-500 ${
-                      value === effectivePage
-                        ? `${
-                            isDarkMode
-                              ? "border-[#D5B893] bg-[#D5B893] text-[#1a1a1a]"
-                              : "border-[#25344F] bg-[#25344F] text-white"
-                          }`
-                        : `${
-                            isDarkMode
-                              ? "border-[#555555] bg-[#3a3a3a] text-[#D5B893]"
-                              : "border-[#E5E5E5] bg-white text-[#25344F]"
-                          }`
-                    }`}
-                  >
-                    {value}
-                  </Button>
-                )
-              )}
-              <Button
-                variant="outline"
-                onClick={() => handlePageChange(effectivePage + 1)}
-                disabled={effectivePage === totalPages}
-                className={`h-12 min-w-[3rem] rounded-2xl border-2 transition-colors duration-500 ${
-                  effectivePage === totalPages
-                    ? "border-[#D5D5D5] bg-white text-[#9ca3af]"
-                    : `${
-                        isDarkMode ? "bg-[#3a3a3a] text-[#D5B893]" : "bg-white text-[#25344F]"
-                      } border-[#D5B893]`
-                }`}
-              >
-                <ChevronRight className="h-5 w-5" />
-              </Button>
-            </div>
-          )}
+      {/* BOOK GRID */}
+      <main className="max-w-7xl mx-auto px-6 py-16">
+        <div className="flex items-center justify-between mb-8">
+            <h2 className="text-3xl text-white/90">Library Collection</h2>
+            <span className="text-sm text-[#ff4500] font-mono">
+                {displayStart}-{displayEnd} of {totalBooks}
+            </span>
         </div>
-      </section>
+
+        {/* ERROR DISPLAY - Menggunakan variable fetchError */}
+        {fetchError && (
+          <div className="mb-8 p-4 rounded-lg border border-red-500/20 bg-red-500/10 flex items-center gap-3 text-red-200">
+            <AlertCircle className="w-5 h-5 text-red-500" />
+            <span>{fetchError} - Please ensure the backend server is running.</span>
+          </div>
+        )}
+
+        {isLoading ? (
+            <div className="flex h-64 items-center justify-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#ff4500]"></div>
+            </div>
+        ) : filteredBooks.length === 0 && !fetchError ? (
+            <div className="text-center py-20 opacity-50">No books found in the archives.</div>
+        ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                {filteredBooks.map((book) => (
+                    <div 
+                        key={book.id}
+                        onClick={() => navigate(`/book/${book.id}`)}
+                        className="group relative cursor-pointer"
+                    >
+                        {/* Card Glass Background */}
+                        <div className="absolute inset-0 bg-white/5 rounded-xl -rotate-1 group-hover:rotate-0 transition-transform duration-300" />
+                        
+                        <div className="relative glass-panel rounded-xl p-3 h-full transition-all duration-300 group-hover:-translate-y-2 group-hover:border-[#ff4500]/30 group-hover:shadow-[0_0_30px_-5px_rgba(255,69,0,0.3)]">
+                            <div className="aspect-[2/3] w-full overflow-hidden rounded-lg bg-black/40 relative">
+                                <ImageWithFallback 
+                                    src={book.coverFile} 
+                                    alt={book.title} 
+                                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" 
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                            </div>
+                            
+                            <div className="mt-4 px-1 space-y-1">
+                                <h3 className="text-lg leading-tight line-clamp-1 group-hover:text-[#ff4500] transition-colors">
+                                    {book.title}
+                                </h3>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-sans text-white/40 uppercase tracking-wider">Available</span>
+                                    {book.similarity > 0 && (
+                                        <span className="text-xs font-bold text-[#ff4500] bg-[#ff4500]/10 px-2 py-1 rounded-full">
+                                            {book.similarity}% Match
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        )}
+
+        {/* PAGINATION */}
+        <div className="mt-16 flex justify-center items-center gap-4">
+            <Button
+                variant="outline"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={effectivePage === 1}
+                className="bg-transparent border-white/10 text-white hover:bg-white/10 hover:text-[#ff4500] disabled:opacity-30"
+            >
+                <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <span className="font-mono text-white/50">Page {effectivePage} of {totalPages}</span>
+            <Button
+                variant="outline"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={effectivePage === totalPages}
+                className="bg-transparent border-white/10 text-white hover:bg-white/10 hover:text-[#ff4500] disabled:opacity-30"
+            >
+                <ChevronRight className="w-4 h-4" />
+            </Button>
+        </div>
+      </main>
     </div>
   );
 }
