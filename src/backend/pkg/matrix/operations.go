@@ -3,6 +3,8 @@ package matrix
 import (
 	"fmt"
 	"math"
+	"runtime"
+	"sync"
 )
 
 // Add performs element wise addition: C = A + B
@@ -15,15 +17,13 @@ func Add(a, b *Matrix) *Matrix {
 	result := New(a.rows, a.cols)
 	for i := 0; i < a.rows; i++ {
 		for j := 0; j < a.cols; j++ {
-			valA := a.data[i*a.stride+j]
-			valB := b.data[i*b.stride+j]
-			result.data[i*result.stride+j] = valA + valB
+			result.data[i*result.stride+j] = a.data[i*a.stride+j] + b.data[i*b.stride+j]
 		}
 	}
 	return result
 }
 
-// Sub performs elementcwise subtraction: C = A - B
+// Sub performs element wise subtraction: C = A - B
 func Sub(a, b *Matrix) *Matrix {
 	if a.rows != b.rows || a.cols != b.cols {
 		panic(fmt.Sprintf("matrix dimension mismatch for subtraction: (%d,%d) - (%d,%d)",
@@ -33,53 +33,59 @@ func Sub(a, b *Matrix) *Matrix {
 	result := New(a.rows, a.cols)
 	for i := 0; i < a.rows; i++ {
 		for j := 0; j < a.cols; j++ {
-			valA := a.data[i*a.stride+j]
-			valB := b.data[i*b.stride+j]
-			result.data[i*result.stride+j] = valA - valB
+			result.data[i*result.stride+j] = a.data[i*a.stride+j] - b.data[i*b.stride+j]
 		}
 	}
 	return result
 }
 
-// Multiply performs matrix multiplication: C = A * B
-// A (m×n), B (n×p), result (m×p)
+// Multiply performs matrix multiplication: C = A * B using PARALLELISM (Goroutines)
 func Multiply(a, b *Matrix) *Matrix {
 	if a.cols != b.rows {
 		panic(fmt.Sprintf("matrix dimension mismatch for multiplication: (%d,%d) * (%d,%d)",
 			a.rows, a.cols, b.rows, b.cols))
 	}
 
-	if a.rows > 64 && a.cols > 64 {
-		bt := Transpose(b)
-		result := New(a.rows, b.cols)
+	result := New(a.rows, b.cols)
 
-		for i := 0; i < a.rows; i++ {
-			for j := 0; j < b.cols; j++ {
-				sum := 0.0
-				for k := 0; k < a.cols; k++ {
-					sum += a.data[i*a.stride+k] * bt.data[j*bt.stride+k]
-				}
-				result.data[i*result.stride+j] = sum
-			}
-		}
-		return result
-	} else {
-		result := New(a.rows, b.cols)
-		for i := 0; i < a.rows; i++ {
-			for j := 0; j < b.cols; j++ {
-				sum := 0.0
-				for k := 0; k < a.cols; k++ {
-					sum += a.data[i*a.stride+k] * b.data[k*b.stride+j]
-				}
-				result.data[i*result.stride+j] = sum
-			}
-		}
-		return result
+	bt := Transpose(b)
+
+	numWorkers := runtime.NumCPU()
+	
+	if a.rows < 64 || (a.rows*a.cols*b.cols) < 100000 {
+		numWorkers = 1
 	}
+
+	var wg sync.WaitGroup
+	rowsPerWorker := (a.rows + numWorkers - 1) / numWorkers
+
+	for w := 0; w < numWorkers; w++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			
+			startRow := workerID * rowsPerWorker
+			endRow := startRow + rowsPerWorker
+			if endRow > a.rows {
+				endRow = a.rows
+			}
+
+			for i := startRow; i < endRow; i++ {
+				for j := 0; j < b.cols; j++ {
+					sum := 0.0
+					for k := 0; k < a.cols; k++ {
+						sum += a.data[i*a.stride+k] * bt.data[j*bt.stride+k]
+					}
+					result.data[i*result.stride+j] = sum
+				}
+			}
+		}(w)
+	}
+
+	wg.Wait()
+	return result
 }
 
-// MultiplyVector performs matrix-vector multiplication: result = A * v
-// A (m×n), v (n×1), result (m×1)
 func MultiplyVector(a *Matrix, v []float64) []float64 {
 	if a.cols != len(v) {
 		panic(fmt.Sprintf("dimension mismatch for matrix-vector multiplication: (%d,%d) * %d",
@@ -87,13 +93,34 @@ func MultiplyVector(a *Matrix, v []float64) []float64 {
 	}
 
 	result := make([]float64, a.rows)
-	for i := 0; i < a.rows; i++ {
-		sum := 0.0
-		for j := 0; j < a.cols; j++ {
-			sum += a.data[i*a.stride+j] * v[j]
-		}
-		result[i] = sum
+	
+	numWorkers := runtime.NumCPU()
+	if a.rows < 1000 {
+		numWorkers = 1
 	}
+	
+	var wg sync.WaitGroup
+	rowsPerWorker := (a.rows + numWorkers - 1) / numWorkers
+
+	for w := 0; w < numWorkers; w++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			start := workerID * rowsPerWorker
+			end := start + rowsPerWorker
+			if end > a.rows { end = a.rows }
+
+			for i := start; i < end; i++ {
+				sum := 0.0
+				for j := 0; j < a.cols; j++ {
+					sum += a.data[i*a.stride+j] * v[j]
+				}
+				result[i] = sum
+			}
+		}(w)
+	}
+	wg.Wait()
+	
 	return result
 }
 
@@ -117,15 +144,35 @@ func (m *Matrix) ScaleInPlace(scalar float64) {
 	}
 }
 
-// Transpose returns the transpose of the matrix.
+// Transpose returns the transpose of the matrix with Parallel optimization
 func Transpose(a *Matrix) *Matrix {
 	result := New(a.cols, a.rows)
-	for i := 0; i < a.rows; i++ {
-		for j := 0; j < a.cols; j++ {
-			// A(i, j) -> R(j, i)
-			result.data[j*result.stride+i] = a.data[i*a.stride+j]
-		}
+	
+	numWorkers := runtime.NumCPU()
+	if a.rows*a.cols < 100000 {
+		numWorkers = 1
 	}
+
+	var wg sync.WaitGroup
+	rowsPerWorker := (a.rows + numWorkers - 1) / numWorkers
+
+	for w := 0; w < numWorkers; w++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			start := workerID * rowsPerWorker
+			end := start + rowsPerWorker
+			if end > a.rows { end = a.rows }
+
+			for i := start; i < end; i++ {
+				for j := 0; j < a.cols; j++ {
+					result.data[j*result.stride+i] = a.data[i*a.stride+j]
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+
 	return result
 }
 
@@ -134,10 +181,9 @@ func Trace(a *Matrix) float64 {
 	if !a.IsSquare() {
 		panic(fmt.Sprintf("trace requires square matrix, got (%d,%d)", a.rows, a.cols))
 	}
-
 	trace := 0.0
 	for i := 0; i < a.rows; i++ {
-		trace += a.data[i*a.stride+i] // (i, i)
+		trace += a.data[i*a.stride+i]
 	}
 	return trace
 }
@@ -156,51 +202,43 @@ func Determinant(a *Matrix) float64 {
 		return a.data[0*a.stride+0]*a.data[1*a.stride+1] - a.data[0*a.stride+1]*a.data[1*a.stride+0]
 	}
 
-	// Use LU decomposition on a copy
 	lu := a.Copy()
 	permutations := 0
 
 	for k := 0; k < n-1; k++ {
-		// Find pivot
 		pivotRow := k
-		maxVal := math.Abs(lu.data[k*n+k]) // (k, k)
+		maxVal := math.Abs(lu.data[k*n+k])
 		for i := k + 1; i < n; i++ {
-			val := math.Abs(lu.data[i*n+k]) // (i, k)
+			val := math.Abs(lu.data[i*n+k])
 			if val > maxVal {
 				maxVal = val
 				pivotRow = i
 			}
 		}
 
-		// Swap rows if needed
 		if pivotRow != k {
 			lu.SwapRows(k, pivotRow)
 			permutations++
 		}
 
-		// Check for singular matrix
-		if math.Abs(lu.data[k*n+k]) < 1e-15 { // (k, k)
+		if math.Abs(lu.data[k*n+k]) < 1e-15 {
 			return 0
 		}
 
-		// Eliminate column
 		for i := k + 1; i < n; i++ {
-			factor := lu.data[i*n+k] / lu.data[k*n+k] // (i, k) / (k, k)
+			factor := lu.data[i*n+k] / lu.data[k*n+k]
 			for j := k + 1; j < n; j++ {
-				// (i, j) -= factor * (k, j)
 				lu.data[i*n+j] -= factor * lu.data[k*n+j]
 			}
-			lu.data[i*n+k] = 0 // (i, k)
+			lu.data[i*n+k] = 0
 		}
 	}
 
-	// Calculate determinant as product of diagonal elements
 	det := 1.0
 	for i := 0; i < n; i++ {
-		det *= lu.data[i*n+i] // (i, i)
+		det *= lu.data[i*n+i]
 	}
 
-	// Adjust sign based on number of permutations
 	if permutations%2 == 1 {
 		det = -det
 	}
@@ -222,7 +260,6 @@ func Power(a *Matrix, n int) *Matrix {
 	result := Identity(a.rows)
 	base := a.Copy()
 
-	// Binary exponentiation
 	for n > 0 {
 		if n%2 == 1 {
 			result = Multiply(result, base)
@@ -251,7 +288,6 @@ func MatrixNorm(a *Matrix, normType string) float64 {
 	case "fro", "frobenius":
 		return FrobeniusNorm(a)
 	case "max", "inf":
-		// Infinity norm: maximum absolute row sum
 		maxSum := 0.0
 		for i := 0; i < a.rows; i++ {
 			rowSum := 0.0
@@ -264,7 +300,6 @@ func MatrixNorm(a *Matrix, normType string) float64 {
 		}
 		return maxSum
 	case "1":
-		// 1-norm: maximum absolute column sum
 		maxSum := 0.0
 		for j := 0; j < a.cols; j++ {
 			colSum := 0.0
@@ -284,35 +319,31 @@ func MatrixNorm(a *Matrix, normType string) float64 {
 // Rank computes the rank of a matrix using Gaussian elimination
 func Rank(a *Matrix) int {
 	const epsilon = 1e-10
-	temp := a.Copy() // Contiguous copy, temp.stride == temp.cols
+	temp := a.Copy()
 	rank := 0
 	cols := temp.cols
 
 	for col := 0; col < min(temp.rows, temp.cols); col++ {
-		// Find pivot
 		pivotRow := -1
 		for row := rank; row < temp.rows; row++ {
-			if math.Abs(temp.data[row*cols+col]) > epsilon { // (row, col)
+			if math.Abs(temp.data[row*cols+col]) > epsilon {
 				pivotRow = row
 				break
 			}
 		}
 
 		if pivotRow == -1 {
-			continue // No pivot in this column
+			continue
 		}
 
-		// Swap rows
 		if pivotRow != rank {
 			temp.SwapRows(pivotRow, rank)
 		}
 
-		// Eliminate below
 		for row := rank + 1; row < temp.rows; row++ {
-			if math.Abs(temp.data[row*cols+col]) > epsilon { // (row, col)
-				factor := temp.data[row*cols+col] / temp.data[rank*cols+col] // (row, col) / (rank, col)
+			if math.Abs(temp.data[row*cols+col]) > epsilon {
+				factor := temp.data[row*cols+col] / temp.data[rank*cols+col]
 				for c := col; c < temp.cols; c++ {
-					// (row, c) -= factor * (rank, c)
 					temp.data[row*cols+c] -= factor * temp.data[rank*cols+c]
 				}
 			}
@@ -335,14 +366,14 @@ func SolveUpperTriangular(u *Matrix, b []float64) []float64 {
 	x := make([]float64, n)
 
 	for i := n - 1; i >= 0; i-- {
-		diag := u.data[i*u.stride+i] // (i, i)
+		diag := u.data[i*u.stride+i]
 		if math.Abs(diag) < 1e-15 {
 			panic(fmt.Sprintf("singular matrix: zero diagonal at row %d", i))
 		}
 
 		sum := b[i]
 		for j := i + 1; j < n; j++ {
-			sum -= u.data[i*u.stride+j] * x[j] // (i, j)
+			sum -= u.data[i*u.stride+j] * x[j]
 		}
 		x[i] = sum / diag
 	}
@@ -362,21 +393,20 @@ func SolveLowerTriangular(l *Matrix, b []float64) []float64 {
 	x := make([]float64, n)
 
 	for i := 0; i < n; i++ {
-		diag := l.data[i*l.stride+i] // (i, i)
+		diag := l.data[i*l.stride+i]
 		if math.Abs(diag) < 1e-15 {
 			panic(fmt.Sprintf("singular matrix: zero diagonal at row %d", i))
 		}
 
 		sum := b[i]
 		for j := 0; j < i; j++ {
-			sum -= l.data[i*l.stride+j] * x[j] // (i, j)
+			sum -= l.data[i*l.stride+j] * x[j]
 		}
 		x[i] = sum / diag
 	}
 	return x
 }
 
-// Helper function for min
 func min(a, b int) int {
 	if a < b {
 		return a
@@ -384,7 +414,6 @@ func min(a, b int) int {
 	return b
 }
 
-// Helper function for max
 func max(a, b int) int {
 	if a > b {
 		return a
@@ -403,12 +432,10 @@ func AppendColumns(a, b *Matrix) *Matrix {
 	colsB := b.cols
 
 	for i := 0; i < a.rows; i++ {
-		// Copy row from A
 		srcA := a.data[i*a.stride : i*a.stride+colsA]
 		dstA := result.data[i*result.stride : i*result.stride+colsA]
 		copy(dstA, srcA)
 
-		// Copy row from B
 		srcB := b.data[i*b.stride : i*b.stride+colsB]
 		dstB := result.data[i*result.stride+colsA : i*result.stride+colsA+colsB]
 		copy(dstB, srcB)
@@ -426,17 +453,14 @@ func AppendRows(a, b *Matrix) *Matrix {
 	cols := a.cols
 	rowsA := a.rows
 
-	// Copy A
 	for i := 0; i < a.rows; i++ {
 		src := a.data[i*a.stride : i*a.stride+cols]
 		dst := result.data[i*result.stride : i*result.stride+cols]
 		copy(dst, src)
 	}
 
-	// Copy B
 	for i := 0; i < b.rows; i++ {
 		src := b.data[i*b.stride : i*b.stride+cols]
-		// Destination row is (rowsA + i)
 		dst := result.data[(rowsA+i)*result.stride : (rowsA+i)*result.stride+cols]
 		copy(dst, src)
 	}

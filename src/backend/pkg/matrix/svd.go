@@ -3,7 +3,9 @@ package matrix
 import (
 	"fmt"
 	"math"
+	"math/rand"
 	"sort"
+	"time"
 )
 
 // SVDResult stores the result of Singular Value Decomposition
@@ -16,26 +18,19 @@ type SVDResult struct {
 }
 
 // SVD performs full Singular Value Decomposition using eigendecomposition
-// Returns A = U * Σ * V^T where:
-// - U: m x m orthogonal matrix (left singular vectors)
-// - Σ: m x n diagonal matrix (singular values on diagonal)
-// - V: n x n orthogonal matrix (right singular vectors)
 func SVD(a *Matrix, maxIter int, tolerance float64) (*SVDResult, error) {
 	m := a.rows
 	n := a.cols
 
-	// Determine which approach is more efficient
 	if m >= n {
-		// Compute A^T * A (n x n) - smaller for tall matrices
 		return svdViaATA(a, n, maxIter, tolerance, false)
 	} else {
-		// Compute A * A^T (m x m) - smaller for wide matrices
 		return svdViaAAT(a, m, maxIter, tolerance, false)
 	}
 }
 
 // TruncatedSVD computes truncated (reduced) SVD with k largest singular values
-// This is CRITICAL for LSA and PCA to reduce dimensionality
+// OPTIMIZED: Smart switching between Randomized SVD and Covariance Method
 func TruncatedSVD(a *Matrix, k int, maxIter int, tolerance float64) (*SVDResult, error) {
 	if k <= 0 {
 		return nil, fmt.Errorf("k must be positive, got %d", k)
@@ -48,49 +43,109 @@ func TruncatedSVD(a *Matrix, k int, maxIter int, tolerance float64) (*SVDResult,
 		k = min(m, n)
 	}
 
-	// First compute full or partial SVD
-	var result *SVDResult
-	var err error
+	isSkinny := float64(m) > 5.0*float64(n)
+	isFat := float64(n) > 5.0*float64(m)
+
+	useRSVD := !isSkinny && !isFat && (m*n > 500000) && (k < min(m, n)/2)
+
+	if useRSVD {
+		return RandomizedSVD(a, k, 5)
+	}
 
 	if m >= n {
-		result, err = svdViaATA(a, k, maxIter, tolerance, true)
+		return svdViaATA(a, k, maxIter, tolerance, true)
 	} else {
-		result, err = svdViaAAT(a, k, maxIter, tolerance, true)
+		return svdViaAAT(a, k, maxIter, tolerance, true)
+	}
+}
+
+// RandomizedSVD implements the probabilistic algorithm for low-rank matrix approximation.
+// Steps:
+// 1. Random Projection: Y = A * Omega
+// 2. QR Decomposition: Q, R = QR(Y) -> Q is orthonormal basis for range(A)
+// 3. Projection to small matrix: B = Q^T * A
+// 4. SVD on small matrix: B = U_hat * Sigma * V^T
+// 5. Recover U: U = Q * U_hat
+func RandomizedSVD(a *Matrix, k int, oversampling int) (*SVDResult, error) {
+	m := a.rows
+	n := a.cols
+	targetRank := k + oversampling
+	if targetRank > min(m, n) {
+		targetRank = min(m, n)
 	}
 
+	// Step 1: Create random Gaussian matrix Omega (n x targetRank)
+	omega := newGaussianMatrix(n, targetRank)
+
+	// Step 2: Sample the range of A (Y = A * Omega)
+	// Y is (m x targetRank) - much smaller width than A
+	Y := Multiply(a, omega)
+
+	// Step 3: Construct orthonormal basis Q for Y using QR Decomposition
+	// Q is (m x targetRank)
+	Q, _, err := QRDecomposition(Y)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("QR decomposition in RSVD failed: %v", err)
 	}
 
-	// Ensure dimensions are strictly k
-	currentK := len(result.S)
-	if currentK > k {
-		result.U = result.U.SubMatrix(0, m, 0, k)
-		result.S = result.S[:k]
-		result.V = result.V.SubMatrix(0, n, 0, k)
-		// Recreate SingularMatrix with correct dimensions
-		result.SingularMatrix = Diagonal(result.S)
+	// Step 4: Form the small matrix B = Q^T * A
+	// B is (targetRank x n) - drastic reduction in size!
+	QT := Transpose(Q)
+	B := Multiply(QT, a)
+
+	// Step 5: Compute SVD of the small matrix B
+	// Since B is small (targetRank is small), this is extremely fast.
+	// Note: We use svdViaAAT/ATA here because B is small enough.
+	// B = U_hat * Sigma * V^T
+	// Using 'false' for reduced because we want full decomposition of this tiny matrix
+	smallSVD, err := SVD(B, 100, 1e-7)
+	if err != nil {
+		return nil, fmt.Errorf("SVD on small matrix failed: %v", err)
 	}
 
-	return result, nil
+	// Step 6: Recover approximation of original U
+	// U = Q * U_hat
+	// Dimensions: (m x targetRank) * (targetRank x targetRank) = (m x targetRank)
+	U := Multiply(Q, smallSVD.U)
+
+	// Step 7: Truncate to exactly k components (remove oversampling buffer)
+	// The singular values from small SVD are already the correct singular values for A
+	finalU := U.SubMatrix(0, m, 0, k)
+	finalS := smallSVD.S[:k]
+	finalV := smallSVD.V.SubMatrix(0, n, 0, k)
+
+	return &SVDResult{
+		U:              finalU,
+		S:              finalS,
+		V:              finalV,
+		SingularMatrix: Diagonal(finalS),
+	}, nil
+}
+
+// newGaussianMatrix creates a matrix filled with random values from Normal Distribution
+func newGaussianMatrix(rows, cols int) *Matrix {
+	m := New(rows, cols)
+	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+
+	for i := 0; i < rows*cols; i++ {
+		// rand.NormFloat64 returns a number from N(0, 1)
+		m.data[i] = r.NormFloat64()
+	}
+	return m
 }
 
 // svdViaATA computes SVD by eigendecomposition of A^T * A
-// A^T * A = V * Σ² * V^T
-// Then U = A * V * Σ^(-1)
 func svdViaATA(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (*SVDResult, error) {
 	m := a.rows
 	n := a.cols
 
-	// Step 1: Compute A^T * A (n x n, symmetric positive semi-definite)
+	// A^T * A (n x n)
 	ata := Multiply(Transpose(a), a)
 
 	var eigenvalues []float64
 	var eigenvectors *Matrix
 
-	// Step 2: Eigendecomposition of A^T * A
 	if reduced {
-		// OPTIMIZED: Use Partial Eigendecomposition (FindTopKEigenPairs)
 		if k > n {
 			k = n
 		}
@@ -98,8 +153,6 @@ func svdViaATA(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 		if err != nil {
 			return nil, fmt.Errorf("partial eigendecomposition failed: %v", err)
 		}
-
-		// Unpack pairs
 		numFound := len(pairs)
 		eigenvalues = make([]float64, numFound)
 		eigenvectors = New(n, numFound)
@@ -107,9 +160,7 @@ func svdViaATA(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 			eigenvalues[i] = p.Value
 			eigenvectors.SetCol(i, p.Vector)
 		}
-
 	} else {
-		// FULL: Use Full Eigendecomposition (QR Algorithm)
 		eigenResult, err := EigenDecompositionSorted(ata, maxIter, tolerance)
 		if err != nil {
 			return nil, fmt.Errorf("eigendecomposition failed: %v", err)
@@ -118,47 +169,33 @@ func svdViaATA(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 		eigenvectors = eigenResult.Vectors
 	}
 
-	// V is directly from eigenvectors of A^T*A
 	v := eigenvectors
 	numComponents := len(eigenvalues)
-
-	// Step 3: Compute singular values (σ = sqrt(λ))
 	singularValues := make([]float64, numComponents)
+	
 	for i := 0; i < numComponents; i++ {
 		val := eigenvalues[i]
-		if val < 0 {
-			val = 0
-		}
+		if val < 0 { val = 0 }
 		singularValues[i] = math.Sqrt(val)
 	}
 
-	// Step 4: Compute U = A * V * Σ^(-1)
 	u := New(m, numComponents)
 	for j := 0; j < numComponents; j++ {
 		sigma := singularValues[j]
-		if sigma > tolerance {
-			// u_j = (A * v_j) / σ_j
+		if sigma > 1e-15 {
 			vj := v.GetCol(j)
 			uj := MultiplyVector(a, vj)
-
-			// Normalize by singular value
 			for i := 0; i < m; i++ {
 				uj[i] /= sigma
 			}
-
-			u.SetCol(j, uj)
-		} else {
-			uj := make([]float64, m)
 			u.SetCol(j, uj)
 		}
 	}
 
-	// If full SVD requested and m > n, extend U to be m x m
 	if !reduced && m > n {
 		u = extendOrthogonalMatrix(u, m)
 	}
 
-	// FIX: Gunakan Diagonal() agar matriks Σ berbentuk (k x k), bukan (m x n)
 	return &SVDResult{
 		U:              u,
 		S:              singularValues,
@@ -168,21 +205,17 @@ func svdViaATA(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 }
 
 // svdViaAAT computes SVD by eigendecomposition of A * A^T
-// A * A^T = U * Σ² * U^T
-// Then V = A^T * U * Σ^(-1)
 func svdViaAAT(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (*SVDResult, error) {
 	m := a.rows
 	n := a.cols
 
-	// Step 1: Compute A * A^T (m x m, symmetric positive semi-definite)
+	// A * A^T (m x m)
 	aat := Multiply(a, Transpose(a))
 
 	var eigenvalues []float64
 	var u *Matrix
 
-	// Step 2: Eigendecomposition of A * A^T
 	if reduced {
-		// OPTIMIZED: Use Partial Eigendecomposition
 		if k > m {
 			k = m
 		}
@@ -190,7 +223,6 @@ func svdViaAAT(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 		if err != nil {
 			return nil, fmt.Errorf("partial eigendecomposition failed: %v", err)
 		}
-
 		numFound := len(pairs)
 		eigenvalues = make([]float64, numFound)
 		u = New(m, numFound)
@@ -198,9 +230,7 @@ func svdViaAAT(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 			eigenvalues[i] = p.Value
 			u.SetCol(i, p.Vector)
 		}
-
 	} else {
-		// FULL: Use Full Eigendecomposition
 		eigenResult, err := EigenDecompositionSorted(aat, maxIter, tolerance)
 		if err != nil {
 			return nil, fmt.Errorf("eigendecomposition failed: %v", err)
@@ -210,44 +240,30 @@ func svdViaAAT(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 	}
 
 	numComponents := len(eigenvalues)
-
-	// Step 3: Compute singular values (σ = sqrt(λ))
 	singularValues := make([]float64, numComponents)
 	for i := 0; i < numComponents; i++ {
 		val := eigenvalues[i]
-		if val < 0 {
-			val = 0
-		}
+		if val < 0 { val = 0 }
 		singularValues[i] = math.Sqrt(val)
 	}
 
-	// Step 4: Compute V = A^T * U * Σ^(-1)
 	v := New(n, numComponents)
 	for j := 0; j < numComponents; j++ {
 		sigma := singularValues[j]
-		if sigma > tolerance {
-			// v_j = (A^T * u_j) / σ_j
+		if sigma > 1e-15 {
 			uj := u.GetCol(j)
 			vj := MultiplyVector(Transpose(a), uj)
-
-			// Normalize by singular value
 			for i := 0; i < n; i++ {
 				vj[i] /= sigma
 			}
-
-			v.SetCol(j, vj)
-		} else {
-			vj := make([]float64, n)
 			v.SetCol(j, vj)
 		}
 	}
 
-	// If full SVD requested and n > m, extend V to be n x n
 	if !reduced && n > m {
 		v = extendOrthogonalMatrix(v, n)
 	}
 
-	// FIX: Gunakan Diagonal() agar matriks Σ berbentuk (k x k), bukan (m x n)
 	return &SVDResult{
 		U:              u,
 		S:              singularValues,
@@ -256,27 +272,20 @@ func svdViaAAT(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 	}, nil
 }
 
-// extendOrthogonalMatrix extends a matrix with orthonormal columns to be square
-// using Gram-Schmidt orthogonalization
+// extendOrthogonalMatrix completes an orthogonal basis
 func extendOrthogonalMatrix(q *Matrix, targetSize int) *Matrix {
 	currentCols := q.cols
 	if currentCols >= targetSize {
 		return q
 	}
-
 	extended := New(targetSize, targetSize)
-
-	// Copy existing columns
 	for j := 0; j < currentCols; j++ {
 		col := q.GetCol(j)
 		extended.SetCol(j, col)
 	}
-
-	// Add orthonormal columns
 	for j := currentCols; j < targetSize; j++ {
 		col := make([]float64, targetSize)
 		col[j] = 1.0
-
 		for i := 0; i < j; i++ {
 			qi := extended.GetCol(i)
 			proj := dotProduct(qi, col)
@@ -284,17 +293,14 @@ func extendOrthogonalMatrix(q *Matrix, targetSize int) *Matrix {
 				col[k] -= proj * qi[k]
 			}
 		}
-
 		norm := vectorNorm(col)
 		if norm > 1e-15 {
 			for k := 0; k < targetSize; k++ {
 				col[k] /= norm
 			}
 		}
-
 		extended.SetCol(j, col)
 	}
-
 	return extended
 }
 
@@ -303,12 +309,10 @@ func (svd *SVDResult) Reconstruct() *Matrix {
 	m := svd.U.Rows()
 	n := svd.V.Rows()
 	result := New(m, n)
-
 	for k := 0; k < len(svd.S); k++ {
 		uk := svd.U.GetCol(k)
 		vk := svd.V.GetCol(k)
 		sigma := svd.S[k]
-
 		for i := 0; i < m; i++ {
 			for j := 0; j < n; j++ {
 				result.data[i*result.stride+j] += sigma * uk[i] * vk[j]
@@ -323,11 +327,9 @@ func (svd *SVDResult) ReconstructWithK(k int) *Matrix {
 	if k > len(svd.S) {
 		k = len(svd.S)
 	}
-
 	uk := svd.U.SubMatrix(0, svd.U.Rows(), 0, k)
 	vk := svd.V.SubMatrix(0, svd.V.Rows(), 0, k)
 	sigmak := Diagonal(svd.S[:k])
-
 	sigmaVT := Multiply(sigmak, Transpose(vk))
 	return Multiply(uk, sigmaVT)
 }
@@ -412,14 +414,12 @@ func VerifySVD(a *Matrix, svd *SVDResult, tolerance float64) error {
 	if errorNorm > tolerance {
 		return fmt.Errorf("reconstruction error too large: %.2e > %.2e", errorNorm, tolerance)
 	}
-	// Check U orthogonality
 	utu := Multiply(Transpose(svd.U), svd.U)
 	identity := Identity(svd.U.Cols())
 	uError := FrobeniusNorm(Sub(utu, identity))
 	if uError > tolerance {
 		return fmt.Errorf("matrix U not orthogonal, error: %.2e", uError)
 	}
-	// Check V orthogonality
 	vtv := Multiply(Transpose(svd.V), svd.V)
 	identity = Identity(svd.V.Cols())
 	vError := FrobeniusNorm(Sub(vtv, identity))

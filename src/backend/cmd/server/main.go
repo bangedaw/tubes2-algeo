@@ -28,7 +28,7 @@ type BookEntry struct {
 	Txt   string `json:"txt"`
 }
 
-// SearchResult menampung hasil gabungan
+// SearchResult menampung hasil gabungan text search
 type SearchResult struct {
 	DocID        string
 	Title        string
@@ -105,7 +105,7 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, ma
 }
 
 // ---------------------------------------------------------
-// LOGIKA PENCARIAN HYBRID
+// LOGIKA PENCARIAN HYBRID (TEXT)
 // ---------------------------------------------------------
 
 func calculateTitleScore(query, title string) float64 {
@@ -119,16 +119,15 @@ func calculateTitleScore(query, title string) float64 {
 
 	// 2. Contains Match (Query ada di dalam Judul)
 	if strings.Contains(title, query) {
-		// Skor proporsional terhadap panjang match
 		return 0.8 + (float64(len(query)) / float64(len(title)) * 0.2)
 	}
 
-	// 3. Reverse Contains (Judul ada di dalam Query - jarang terjadi tapi mungkin)
+	// 3. Reverse Contains
 	if strings.Contains(query, title) {
 		return 0.8
 	}
 
-	// 4. Word Overlap (Jaccard Sederhana)
+	// 4. Word Overlap
 	qWords := strings.Fields(query)
 	tWords := strings.Fields(title)
 	matchCount := 0
@@ -142,14 +141,14 @@ func calculateTitleScore(query, title string) float64 {
 	}
 
 	if len(qWords) > 0 {
-		return float64(matchCount) / float64(len(qWords)) * 0.5 // Max 0.5 untuk partial match
+		return float64(matchCount) / float64(len(qWords)) * 0.5
 	}
 
 	return 0.0
 }
 
 func runHybridTextSearch(model *text.LSAModel, docTitles map[string]string, query string, topK int) {
-	fmt.Printf("\n[TEST] Pencarian Hybrid untuk: \"%s\"\n", query)
+	fmt.Printf("\n[TEST TEXT] Pencarian Hybrid untuk: \"%s\"\n", query)
 
 	// 1. Hitung Vector Query LSA
 	queryVec, err := model.QueryDocument(query)
@@ -160,28 +159,24 @@ func runHybridTextSearch(model *text.LSAModel, docTitles map[string]string, quer
 
 	var results []SearchResult
 
-	// 2. Iterasi semua dokumen untuk hitung skor gabungan
-	// Kita manual loop (bukan pakai model.SearchByQuery) agar bisa akses semua skor
+	// 2. Iterasi semua dokumen
 	n := model.DocumentEmbeddings.Rows()
 
 	for i := 0; i < n; i++ {
-		// A. Ambil ID Dokumen
 		docID := model.IndexToDoc[i]
 		title := docTitles[docID]
 
-		// B. Hitung Content Score (LSA Cosine Similarity)
+		// Content Score (LSA)
 		docVec := model.DocumentEmbeddings.GetRow(i)
 		contentScore := matrix.CosineSimilarity(queryVec, docVec)
 
-		// C. Hitung Title Score (String Matching)
+		// Title Score (String Matching)
 		titleScore := calculateTitleScore(query, title)
 
-		// D. Hitung Final Score (Bobot)
-		// Strategi: Judul sangat penting (70%), Konten pendukung (30%)
-		// Jika judul match persis, dia akan mendominasi.
+		// Final Score (Bobot: Title 70%, Content 30%)
 		finalScore := (titleScore * 0.7) + (contentScore * 0.3)
 
-		// Boost extra jika title score tinggi (agar pasti naik ke atas)
+		// Boost jika title match kuat
 		if titleScore > 0.9 {
 			finalScore += 0.5
 		}
@@ -195,7 +190,7 @@ func runHybridTextSearch(model *text.LSAModel, docTitles map[string]string, quer
 		})
 	}
 
-	// 3. Sorting
+	// 3. Sorting Descending
 	sort.Slice(results, func(i, j int) bool {
 		return results[i].FinalScore > results[j].FinalScore
 	})
@@ -206,6 +201,59 @@ func runHybridTextSearch(model *text.LSAModel, docTitles map[string]string, quer
 		fmt.Printf("  %d. [%s] %s\n", i+1, res.DocID, res.Title)
 		fmt.Printf("     Final: %.4f | Title Match: %.2f | Content Sim: %.4f\n",
 			res.FinalScore, res.TitleScore, res.ContentScore)
+	}
+}
+
+// ---------------------------------------------------------
+// LOGIKA PENCARIAN IMAGE (PCA)
+// ---------------------------------------------------------
+
+func runImageTest(imagesMap map[string]stdimage.Image) {
+	fmt.Println("\n==================================================")
+	fmt.Println("    TESTING 1: IMAGE PROCESSING (PCA)             ")
+	fmt.Println("==================================================")
+
+	// 1. Preprocessing
+	fmt.Println("[INFO] Melakukan preprocessing (Resize -> Grayscale -> Vectorize)...")
+	preprocessStart := time.Now()
+
+	X, filenames := image.CreateDataMatrix(imagesMap)
+	if X == nil {
+		log.Println("[ERROR] Gagal membuat matriks data gambar.")
+		return
+	}
+
+	rows, cols := X.Shape()
+	fmt.Printf("[INFO] Matriks Data: %d fitur x %d sampel (Waktu: %v)\n", rows, cols, time.Since(preprocessStart))
+
+	// 2. Training PCA
+	k := 200
+	if len(imagesMap) < k {
+		k = len(imagesMap)
+	}
+	fmt.Printf("[INFO] Melatih model PCA dengan k=%d...\n", k)
+
+	trainStart := time.Now()
+	model, err := image.TrainPCA(X, k)
+	if err != nil {
+		log.Printf("[ERROR] Training PCA gagal: %v\n", err)
+		return
+	}
+	model.Filenames = filenames // Simpan referensi nama file
+	fmt.Printf("[SUKSES] Model PCA dilatih dalam %v\n", time.Since(trainStart))
+
+	// 3. Test Search (Self-Test dengan gambar pertama)
+	if len(filenames) > 0 {
+		queryFilename := filenames[0]
+		queryImage := imagesMap[queryFilename]
+		fmt.Printf("\n[TEST IMAGE] Pencarian Gambar Query: %s\n", queryFilename)
+
+		queryCoeffs := model.ProjectQuery(queryImage)
+		results := model.FindSimilarImages(queryCoeffs, 5)
+
+		for i, res := range results {
+			fmt.Printf("  %d. %s | Similarity: %.2f%%\n", i+1, res.Filename, res.Similarity)
+		}
 	}
 }
 
@@ -223,40 +271,41 @@ func main() {
 		log.Fatalf("[FATAL] Gagal load data: %v", err)
 	}
 
-	fmt.Printf("[INFO] Total Dokumen: %d\n", len(docContents))
+	fmt.Printf("[INFO] Total Dokumen: %d | Total Gambar: %d\n", len(docContents), len(imagesMap))
 
-	// --- IMAGE PCA (Tetap sama) ---
+	// --- 1. IMAGE PROCESSING (PCA) ---
 	if len(imagesMap) > 0 {
-		fmt.Println("\n=== TESTING IMAGE PCA ===")
-		// (Kode PCA disingkat agar fokus ke Text - gunakan kode PCA dari sebelumnya jika perlu)
-		// ...
-		fmt.Println("[SKIP] Fokus ke Text Processing sesuai permintaan...")
+		runImageTest(imagesMap)
+	} else {
+		fmt.Println("[SKIP] Tidak ada data gambar untuk testing PCA.")
 	}
 
-	// --- TEXT LSA (HYBRID) ---
+	// --- 2. TEXT PROCESSING (HYBRID LSA) ---
 	if len(docContents) > 0 {
-		fmt.Println("\n=== TESTING TEXT LSA (HYBRID) ===")
+		fmt.Println("\n==================================================")
+		fmt.Println("    TESTING 2: TEXT PROCESSING (HYBRID LSA)       ")
+		fmt.Println("==================================================")
 
-		k := 100
+		k := 200
 		if len(docContents) < k {
 			k = len(docContents)
 		}
 
 		fmt.Printf("[INFO] Melatih LSA pada KONTEN buku (k=%d)...\n", k)
 		start := time.Now()
-		// Latih hanya dengan KONTEN, tanpa judul yang di-inject
+		// Latih hanya dengan KONTEN
 		model, err := text.TrainLSA(docContents, k)
 		if err != nil {
 			log.Fatal(err)
 		}
-		fmt.Printf("[SUKSES] Training selesai dalam %v\n", time.Since(start))
+		fmt.Printf("[SUKSES] Training Text selesai dalam %v\n", time.Since(start))
 
-		// Test Case: Exact Title Match
+		// Test Case 1: Exact Title Match (Should match perfectly via TitleScore)
 		query1 := "The Expedition of Humphry Clinker"
 		runHybridTextSearch(model, docTitles, query1, 5)
 
-		// Test Case: Partial / Content Match
-		query2 := "adventure mystery"
+		// Test Case 2: Topic/Content Search (Should match via ContentScore)
+		query2 := "makan nasi pake kuah ayam kecap"
 		runHybridTextSearch(model, docTitles, query2, 5)
 	}
 }
