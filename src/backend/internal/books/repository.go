@@ -130,3 +130,14 @@ func (r *Repository) GetByID(id string) (Book, bool) {
 	book, ok := r.byID[id]
 	return book, ok
 }
+
+func (r *Repository) FindByCover(coverFilename string) *Book {
+	// Karena kita belum setup map byCover di kode sebelumnya, kita scan manual saja (cukup cepat untuk 542 items)
+	// Jika ingin performa O(1), tambahkan map byCover di struct Repository
+	for _, b := range r.books {
+		if filepath.Base(b.CoverFile) == coverFilename {
+			return &b
+		}
+	}
+	return nil
+}
