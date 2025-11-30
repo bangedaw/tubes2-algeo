@@ -79,7 +79,9 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, er
 		txtPath := filepath.Join(dataRoot, entry.Txt)
 		txtBytes, err := os.ReadFile(txtPath)
 		if err == nil {
-			docContents[id] = string(txtBytes)
+			contentWithTitle := fmt.Sprintf("%s %s %s \n %s", entry.Title, entry.Title, entry.Title, string(txtBytes))
+			// diulang 3x biar bobotnya jadi tinggi
+			docContents[id] = contentWithTitle
 		}
 	}
 	return images, docContents, nil

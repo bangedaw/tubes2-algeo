@@ -113,6 +113,7 @@ func (lsa *LSAModel) QueryDocument(content string) ([]float64, error) {
 	stopwords := CommonStopwords()
 	tokens := tokenizer.Tokenizer(content)
 	tokens = RemoveStopwords(tokens, stopwords)
+	tokens = StemTokens(tokens)
 
 	queryVec := make([]float64, len(lsa.TermToIndex))
 	termFreq := make(map[string]int)
