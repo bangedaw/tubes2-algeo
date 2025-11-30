@@ -19,6 +19,7 @@ import {
 } from "../services/searchService";
 import type { Book } from "../types/book";
 import { Footer } from "./Footer";
+import { motion, type TargetAndTransition, type Transition } from "framer-motion";
 
 const BOOKS_PER_PAGE = 8;
 
@@ -197,6 +198,26 @@ export function HomePage() {
     // Logic sudah di-handle oleh useEffect ketika searchParams kosong
   };
 
+  // --- Animation Variants (Framer Motion) ---
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: {
+        staggerChildren: 0.1
+      } as Transition
+    }
+  };
+
+  const itemVariants = {
+    hidden: { y: 20, opacity: 0 } as TargetAndTransition,
+    visible: {
+      y: 0,
+      opacity: 1,
+      transition: { type: "spring", stiffness: 100 } as Transition
+    } as TargetAndTransition
+  };
+
   const displayBooks = isSearching
     ? searchResults?.map((r) => ({ ...r.book, similarity: r.similarity })) ?? []
     : books;
@@ -334,12 +355,21 @@ export function HomePage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <motion.div 
+              className="grid grid-cols-2 md:grid-cols-4 gap-6"
+              variants={containerVariants}
+              initial="hidden"
+              animate="visible"
+              key={currentPage}
+            >
               {displayBooks.map((book) => (
-                <div
+                <motion.div
                   key={book.id}
+                  variants={itemVariants}
                   onClick={() => navigate(`/book/${book.id}`)}
                   className="group cursor-pointer flex flex-col h-full"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
                 >
                   <div className="aspect-[2/3] rounded-lg overflow-hidden bg-white/5 relative shadow-lg border border-white/5 group-hover:border-[#ff4500]/50 transition-colors">
                     <ImageWithFallback
@@ -360,9 +390,9 @@ export function HomePage() {
                         </div>
                     )}
                   </div>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
 
             {isSearching && displayBooks.length === 0 && !error && (
                 <div className="text-center py-20 text-white/40">
