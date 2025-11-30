@@ -48,6 +48,34 @@ export function HomePage() {
   const displayStart = totalBooks === 0 ? 0 : (currentPage - 1) * BOOKS_PER_PAGE + 1;
   const displayEnd = Math.min(currentPage * BOOKS_PER_PAGE, totalBooks);
 
+  // --- Helper: Generate Page Numbers [1, 2, ..., 10] ---
+  const generatePagination = (current: number, total: number) => {
+    const delta = 2; // Jumlah halaman di kiri/kanan halaman aktif
+    const range = [];
+    const rangeWithDots = [];
+    let l;
+
+    for (let i = 1; i <= total; i++) {
+      if (i === 1 || i === total || (i >= current - delta && i <= current + delta)) {
+        range.push(i);
+      }
+    }
+
+    for (const i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1);
+        } else if (i - l !== 1) {
+          rangeWithDots.push("...");
+        }
+      }
+      rangeWithDots.push(i);
+      l = i;
+    }
+
+    return rangeWithDots;
+  };
+
   // --- Effect: Handle Default Book Loading (Pagination) ---
   useEffect(() => {
     if (!searchParams.get("q")) {
@@ -174,7 +202,7 @@ export function HomePage() {
     : books;
 
   return (
-    <div className="min-h-screen text-white pb-20">
+    <div className="min-h-screen text-white flex flex-col">
       
       <div className="pt-20 pb-8 px-6 text-center">
         <h1 
@@ -281,7 +309,7 @@ export function HomePage() {
         </div>
       </div>
 
-      <main className="max-w-7xl mx-auto px-6 mt-8">
+      <main className="max-w-7xl mx-auto px-6 mt-8 flex-1 w-full pb-20">
         {!isSearching && totalBooks > 0 && (
           <div className="flex justify-end mb-4">
             <span className="text-sm text-[#ff4500] font-mono">
@@ -342,24 +370,43 @@ export function HomePage() {
                 </div>
             )}
 
-            {!isSearching && (
-              <div className="flex justify-center gap-4 mt-10">
+            {!isSearching && totalPages > 1 && (
+              <div className="flex justify-center items-center gap-2 mt-12 flex-wrap">
                 <Button
                   variant="outline"
+                  size="icon"
                   disabled={currentPage === 1}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500]"
+                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500] bg-transparent text-white"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </Button>
-                <span className="py-2 text-white/50 font-mono text-sm">
-                  Page {currentPage} / {totalPages}
-                </span>
+
+                {generatePagination(currentPage, totalPages).map((page, idx) => (
+                  page === "..." ? (
+                    <span key={`dots-${idx}`} className="px-2 text-white/40">...</span>
+                  ) : (
+                    <Button
+                      key={page}
+                      variant={currentPage === page ? "default" : "outline"}
+                      onClick={() => setCurrentPage(Number(page))}
+                      className={`min-w-[36px] ${
+                        currentPage === page 
+                          ? "bg-[#ff4500] text-white hover:bg-[#ff4500]/90 border-none" 
+                          : "bg-transparent border-white/10 text-white hover:bg-white/5 hover:text-[#ff4500]"
+                      }`}
+                    >
+                      {page}
+                    </Button>
+                  )
+                ))}
+
                 <Button
                   variant="outline"
+                  size="icon"
                   disabled={currentPage === totalPages}
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500]"
+                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500] bg-transparent text-white"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </Button>

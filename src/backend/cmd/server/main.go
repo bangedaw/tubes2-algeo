@@ -65,7 +65,7 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, er
 	docContents := make(map[string]string)
 
 	fmt.Printf("[LOADER] Memuat %d entri dari mapper...\n", len(mapper))
-	
+
 	for id, entry := range mapper {
 		// 1. Load Image
 		// Image tetap menggunakan filename karena pencarian gambar mengembalikan nama file
@@ -90,7 +90,7 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, er
 // Inisialisasi Model (Cek Cache atau Train Ulang)
 func initModels(dataRoot string) error {
 	cacheDir := filepath.Join(dataRoot, "cache")
-	
+
 	// --- 1. PCA Model ---
 	log.Println("[INIT] Mencoba memuat model PCA dari cache...")
 	var err error
@@ -99,25 +99,27 @@ func initModels(dataRoot string) error {
 		log.Println("[INIT] Model PCA berhasil dimuat dari cache.")
 	} else {
 		log.Printf("[INIT] Cache PCA miss (%v). Memulai training...", err)
-		
+
 		// Load data hanya jika perlu training
 		imagesMap, _, errLoad := loadData(dataRoot)
 		if errLoad != nil {
 			return fmt.Errorf("gagal load data gambar: %v", errLoad)
 		}
-		
+
 		if len(imagesMap) > 0 {
 			X, filenames := image.CreateDataMatrix(imagesMap)
 			k := 100 // Jumlah komponen PCA
-			if len(imagesMap) < k { k = len(imagesMap) }
-			
+			if len(imagesMap) < k {
+				k = len(imagesMap)
+			}
+
 			log.Printf("[TRAIN] Melatih PCA dengan k=%d...", k)
 			pcaModel, err = image.TrainPCA(X, k)
 			if err != nil {
 				return fmt.Errorf("training PCA gagal: %v", err)
 			}
 			pcaModel.Filenames = filenames
-			
+
 			// Save to cache
 			if err := pcaModel.SaveModel(cacheDir); err != nil {
 				log.Printf("[WARN] Gagal menyimpan cache PCA: %v", err)
@@ -132,7 +134,7 @@ func initModels(dataRoot string) error {
 		log.Println("[INIT] Model LSA berhasil dimuat dari cache.")
 	} else {
 		log.Printf("[INIT] Cache LSA miss (%v). Memulai training...", err)
-		
+
 		_, docContents, errLoad := loadData(dataRoot)
 		if errLoad != nil {
 			return fmt.Errorf("gagal load data teks: %v", errLoad)
@@ -140,14 +142,16 @@ func initModels(dataRoot string) error {
 
 		if len(docContents) > 0 {
 			k := 200 // Jumlah topik LSA
-			if len(docContents) < k { k = len(docContents) }
-			
+			if len(docContents) < k {
+				k = len(docContents)
+			}
+
 			log.Printf("[TRAIN] Melatih LSA dengan k=%d...", k)
 			lsaModel, err = text.TrainLSA(docContents, k)
 			if err != nil {
 				return fmt.Errorf("training LSA gagal: %v", err)
 			}
-			
+
 			// Save to cache
 			if err := lsaModel.SaveModel(cacheDir); err != nil {
 				log.Printf("[WARN] Gagal menyimpan cache LSA: %v", err)
