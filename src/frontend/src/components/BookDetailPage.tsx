@@ -18,7 +18,6 @@ export function BookDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     window.scrollTo(0,0);
 
@@ -54,7 +53,7 @@ export function BookDetailPage() {
     <div className="min-h-screen text-white pb-20">
         {/* Navbar Sticky */}
         <nav className="sticky top-0 z-50 bg-[#0a0a0a]/90 backdrop-blur-xl border-b border-white/5 py-4 px-6 shadow-md">
-            <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
                 <button 
                     onClick={() => navigate("/")} 
                     className="flex items-center gap-2 text-white/70 hover:text-[#ff4500] transition-colors shrink-0"
@@ -76,77 +75,95 @@ export function BookDetailPage() {
             </div>
         </nav>
 
-        <div className="max-w-6xl mx-auto px-6 mt-10 grid lg:grid-cols-12 gap-10">
-            <div className="lg:col-span-4">
-                <div className="aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/10 sticky top-24 bg-white/5">
-                    <ImageWithFallback 
-                        src={book.coverFile} 
-                        className="w-full h-full object-cover"
-                        alt={book.title}
-                    />
-                </div>
-            </div>
-
-            <div className="lg:col-span-8 space-y-8">
-                <div>
-                    <h1 className="text-4xl md:text-5xl font-bold font-serif leading-tight text-white">{book.title}</h1>
-                    <div className="mt-4 flex gap-3 text-sm text-white/40 font-mono">
+        {/* Main Content Container */}
+        <div className="max-w-7xl mx-auto px-6 mt-10">
+            
+            {/* --- TOP SECTION: Split Layout (Cover Left, Content Right) --- */}
+            <div className="grid lg:grid-cols-12 gap-10 mb-16">
+                
+                {/* Left Column: Cover + Metadata (Moved Here) */}
+                <div className="lg:col-span-4">
+                    <div className="aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/10 sticky top-24 bg-white/5">
+                        <ImageWithFallback 
+                            src={book.coverFile} 
+                            className="w-full h-full object-cover"
+                            alt={book.title}
+                        />
+                    </div>
+                    
+                    {/* REVISI: Metadata ID & Source dipindah ke sini */}
+                    <div className="mt-4 flex justify-center gap-3 text-sm text-white/40 font-mono">
                         <span>ID: {book.id}</span>
                         <span>•</span>
                         <span>Source: {book.textFile}</span>
                     </div>
                 </div>
 
-                <div className="space-y-4">
-                    <h3 className="text-xl font-serif text-[#ff4500]">Artifact Content</h3>
-                    <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-[500px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent shadow-inner">
-                        {book.content ? (
-                            <pre className="font-serif text-lg leading-relaxed text-white/80 whitespace-pre-wrap font-sans text-justify">
-                                {book.content}
-                            </pre>
-                        ) : (
-                            <div className="flex flex-col items-center justify-center h-full text-white/30 italic gap-2">
-                                <FileText className="w-8 h-8 opacity-50"/>
-                                <span>Content not available or failed to load.</span>
-                            </div>
-                        )}
+                {/* Right Column: Title, Content Box */}
+                <div className="lg:col-span-8 flex flex-col h-full">
+                    <div className="mb-3">
+                        <h1 className="text-4xl md:text-5xl font-bold font-serif leading-tight text-white mb-3">{book.title}</h1>
+                        {/* Metadata ID dihapus dari sini */}
+                    </div>
+
+                    <div className="flex-1 flex flex-col gap-3">
+                        <h3 className="text-xl font-serif text-[#ff4500]">Artifact Content</h3>
+                        
+                        {/* REVISI: Konten Buku menggunakan kode yang Anda minta */}
+                        <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-[500px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent shadow-inner">
+                            {book.content ? (
+                                <pre className="font-serif text-lg leading-relaxed text-white/80 whitespace-pre-wrap font-sans text-justify">
+                                    {book.content}
+                                </pre>
+                            ) : (
+                                <div className="flex flex-col items-center justify-center h-full text-white/30 italic gap-2">
+                                    <FileText className="w-8 h-8 opacity-50"/>
+                                    <span>Content not available or failed to load.</span>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
+            </div>
 
-                <div className="pt-8 border-t border-white/10">
-                    <h3 className="text-2xl font-serif mb-6 border-l-4 border-[#ff4500] pl-4 text-white">Related Artifacts</h3>
-                    {recommendations.length > 0 ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                            {recommendations.map(rec => (
-                                <div 
-                                    key={rec.book.id} 
-                                    onClick={() => navigate(`/book/${rec.book.id}`)} 
-                                    className="cursor-pointer group flex flex-col h-full"
-                                >
-                                    <div className="aspect-[2/3] rounded-lg overflow-hidden relative border border-white/5 shadow-lg group-hover:border-[#ff4500]/50 transition-colors">
-                                        <ImageWithFallback 
-                                            src={rec.book.coverFile} 
-                                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                                            alt={rec.book.title}
-                                        />
-                                    </div>
-                                    
-                                    <div className="mt-3 flex items-start justify-between gap-2">
-                                        <p className="text-sm font-medium text-white/90 truncate group-hover:text-[#ff4500] transition-colors font-serif flex-1" title={rec.book.title}>
-                                            {rec.book.title}
-                                        </p>
-                                        <div className="shrink-0 text-[10px] font-bold text-[#ff4500] border border-[#ff4500] rounded-full px-2 py-0.5 bg-[#ff4500]/5 shadow-[0_0_10px_rgba(255,69,0,0.1)]">
-                                            {rec.similarity.toFixed(1)}%
-                                        </div>
+            {/* --- BOTTOM SECTION: Related Artifacts (Full Width) --- */}
+            <div className="border-t border-white/10 pt-10">
+                <h3 className="text-3xl font-serif mb-8 border-l-4 border-[#ff4500] pl-4 text-white">Related Artifacts</h3>
+                
+                {recommendations.length > 0 ? (
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+                        {recommendations.map(rec => (
+                            <div 
+                                key={rec.book.id} 
+                                onClick={() => navigate(`/book/${rec.book.id}`)} 
+                                className="cursor-pointer group flex flex-col h-full"
+                            >
+                                <div className="aspect-[2/3] rounded-lg overflow-hidden relative border border-white/5 shadow-lg group-hover:border-[#ff4500]/50 transition-colors">
+                                    <ImageWithFallback 
+                                        src={rec.book.coverFile} 
+                                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                                        alt={rec.book.title}
+                                    />
+                                </div>
+                                
+                                <div className="mt-3 flex items-start justify-between gap-2">
+                                    <p className="text-sm font-medium text-white/90 truncate group-hover:text-[#ff4500] transition-colors font-serif flex-1" title={rec.book.title}>
+                                        {rec.book.title}
+                                    </p>
+                                    <div className="shrink-0 text-[10px] font-bold text-[#ff4500] border border-[#ff4500] rounded-full px-2 py-0.5 bg-[#ff4500]/5 shadow-[0_0_10px_rgba(255,69,0,0.1)]">
+                                        {rec.similarity.toFixed(1)}%
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <p className="text-white/40 italic">No similar artifacts found.</p>
-                    )}
-                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="py-10 text-center border border-dashed border-white/10 rounded-xl bg-white/5">
+                        <p className="text-white/40 italic">No similar artifacts found in the database.</p>
+                    </div>
+                )}
             </div>
+
         </div>
     </div>
   );
