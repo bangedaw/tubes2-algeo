@@ -16,7 +16,7 @@ func NewTokenizer() *Tokenizer {
 	return &Tokenizer{
 		caseSensitive: false,
 		minWordLength: 2,
-		wordPattern: regexp.MustCompile(`\b[a-zA-Z]+\b`),
+		wordPattern: regexp.MustCompile(`\b[a-zA-Z0-9]+\b`),
 	}
 }
 
