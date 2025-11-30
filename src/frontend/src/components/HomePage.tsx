@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, ChevronLeft, ChevronRight, Paperclip, X, AlertCircle, FileText, Image as ImageIcon } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -23,11 +23,12 @@ const BOOKS_PER_PAGE = 8;
 
 export function HomePage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // --- State ---
-  const [query, setQuery] = useState("");
-  const [isSearching, setIsSearching] = useState(false);
+  const [query, setQuery] = useState(searchParams.get("q") || "");
+  const [isSearching, setIsSearching] = useState(!!searchParams.get("q"));
   const [searchResults, setSearchResults] = useState<SearchResultItem[] | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
@@ -46,26 +47,54 @@ export function HomePage() {
   const displayStart = totalBooks === 0 ? 0 : (currentPage - 1) * BOOKS_PER_PAGE + 1;
   const displayEnd = Math.min(currentPage * BOOKS_PER_PAGE, totalBooks);
 
+  // --- 1. Effect: Handle Default Book Loading (Pagination) ---
   useEffect(() => {
-    if (isSearching) return;
+    // Hanya load default books jika TIDAK sedang searching (URL query kosong)
+    if (!searchParams.get("q")) {
+        setIsLoading(true);
+        getBooks(currentPage, BOOKS_PER_PAGE)
+        .then((res) => {
+            setBooks(res.data);
+            setTotalBooks(res.total);
+            setTotalPages(res.totalPages);
+            setSearchResults(null);
+            setIsSearching(false);
+        })
+        .catch((err) => setError(err.message))
+        .finally(() => setIsLoading(false));
+    }
+  }, [currentPage, searchParams]); // Run when page changes OR when search params cleared
 
-    let isMounted = true;
-    setIsLoading(true);
-    getBooks(currentPage, BOOKS_PER_PAGE)
-      .then((res) => {
-        if (isMounted) {
-          setBooks(res.data);
-          setTotalBooks(res.total);
-          setTotalPages(res.totalPages);
-        }
-      })
-      .catch((err) => isMounted && setError(err.message))
-      .finally(() => isMounted && setIsLoading(false));
+  // --- 2. Effect: Handle Search from URL ---
+  useEffect(() => {
+    const urlQuery = searchParams.get("q");
+    
+    if (urlQuery) {
+        setQuery(urlQuery); // Sync input box
+        setIsSearching(true);
+        performTextSearch(urlQuery);
+    } else {
+        // Jika URL query dihapus (misal user back button), reset state search
+        setQuery("");
+        setIsSearching(false);
+        // Effect #1 akan handle fetching default books
+    }
+  }, [searchParams]); 
 
-    return () => {
-      isMounted = false;
-    };
-  }, [currentPage, isSearching]);
+  const performTextSearch = async (textQuery: string) => {
+      setIsLoading(true);
+      setError(null);
+      try {
+          const results = await searchBooksByText(textQuery);
+          setSearchResults(results);
+          setTotalBooks(results.length);
+      } catch (err) {
+          const msg = err instanceof Error ? err.message : "Search failed.";
+          setError(msg);
+      } finally {
+          setIsLoading(false);
+      }
+  };
 
   const handleSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -73,20 +102,7 @@ export function HomePage() {
       clearSearch();
       return;
     }
-
-    setIsSearching(true);
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const results = await searchBooksByText(query);
-      setSearchResults(results);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to perform search.";
-      setError(msg);
-    } finally {
-      setIsLoading(false);
-    }
+    setSearchParams({ q: query }); 
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -119,21 +135,25 @@ export function HomePage() {
   const executeUploadSearch = async () => {
       if (!uploadFile) return;
       setUploadDialogOpen(false);
-      setIsSearching(true);
-      setIsLoading(true);
-
-      try {
-          if (uploadMode === "image") {
+      
+      // Reset URL query jika image search (karena state lokal)
+      if (uploadMode === "image") {
+          setSearchParams({}); 
+          setIsSearching(true);
+          setIsLoading(true);
+          try {
               const results = await searchBooksByImage(uploadFile);
               setSearchResults(results);
-          } else {
-              await handleSearch(); 
+              setTotalBooks(results.length);
+          } catch (err) {
+              const msg = err instanceof Error ? err.message : "Search failed.";
+              setError(msg);
+          } finally {
+              setIsLoading(false);
           }
-      } catch (err) {
-          const msg = err instanceof Error ? err.message : "Search failed.";
-          setError(msg);
-      } finally {
-          setIsLoading(false);
+      } else {
+          // Text mode via LSA
+          setSearchParams({ q: query }); 
       }
   };
 
@@ -145,6 +165,7 @@ export function HomePage() {
     setUploadFile(null);
     setPreviewUrl(null);
     setError(null);
+    setSearchParams({}); // Ini akan mentrigger Effect #1
   };
 
   const displayBooks = isSearching
@@ -153,105 +174,98 @@ export function HomePage() {
 
   return (
     <div className="min-h-screen text-white pb-20">
-      <section className="pt-32 pb-10 px-6 text-center">
-        <h1 className="text-5xl font-bold mb-6 font-serif">LunarShelf</h1>
+      
+      {/* 1. Header Judul (Normal Flow) */}
+      <div className="pt-20 pb-6 px-6 text-center">
+        <h1 
+            onClick={clearSearch}
+            className="text-5xl font-bold font-serif cursor-pointer hover:text-[#ff4500] transition-colors"
+        >
+            LunarShelf
+        </h1>
+      </div>
 
-        <div className="max-w-3xl mx-auto glass-panel rounded-full p-2 flex items-center gap-3 px-4">
-          <Search className="w-5 h-5 text-white/40" />
-          <form onSubmit={handleSearch} className="flex-1">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title, content, or upload a .txt file..."
-              className="w-full bg-transparent outline-none text-white h-10 placeholder:text-white/30"
-            />
-          </form>
-          {isSearching && (
-            <button onClick={clearSearch} className="p-2 hover:text-red-500 transition-colors">
-              <X className="w-4 h-4" />
-            </button>
-          )}
-
-          <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
-            <DialogTrigger asChild>
-              <button className="p-2 hover:text-[#ff4500] transition-colors" title="Upload Image or Text">
-                <Paperclip className="w-5 h-5" />
-              </button>
-            </DialogTrigger>
-            <DialogContent className="bg-[#0f0f0f] border-white/10 text-white sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>Smart Search</DialogTitle>
-                <DialogDescription>
-                  Upload an image for Visual Search (PCA) or a text file for Semantic Search (LSA).
-                </DialogDescription>
-              </DialogHeader>
-              
-              <div className="mt-4 space-y-4">
-                <div
-                    onClick={() => fileInputRef.current?.click()}
-                    className="border-2 border-dashed border-white/20 h-40 flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 rounded-xl transition-colors group"
-                >
-                    {uploadFile ? (
-                        uploadMode === "image" && previewUrl ? (
-                            <img src={previewUrl} className="h-full w-full object-contain rounded-lg p-2" alt="preview" />
-                        ) : (
-                            <div className="flex flex-col items-center text-[#ff4500]">
-                                <FileText className="w-10 h-10 mb-2" />
-                                <span className="text-sm font-medium">{uploadFile.name}</span>
-                                <span className="text-xs text-white/50">Text file loaded</span>
-                            </div>
-                        )
-                    ) : (
-                        <>
-                            <div className="flex gap-4 mb-2 text-white/40 group-hover:text-white/70 transition-colors">
-                                <ImageIcon className="w-8 h-8" />
-                                <FileText className="w-8 h-8" />
-                            </div>
-                            <span className="text-sm text-white/50">Click to upload Image or .txt</span>
-                        </>
-                    )}
-                </div>
-
+      {/* 2. Search Bar Container (Sticky) */}
+      <div className="sticky top-0 z-50 px-6 pb-6 pt-2 bg-gradient-to-b from-[#0a0a0a] via-[#0a0a0a]/90 to-transparent backdrop-blur-sm">
+        <div className="max-w-3xl mx-auto glass-panel rounded-full p-2 flex items-center gap-3 px-4 bg-black/60 border border-white/10 shadow-2xl backdrop-blur-md">
+            <Search className="w-5 h-5 text-white/40" />
+            <form onSubmit={handleSearch} className="flex-1">
                 <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  accept="image/*,.txt"
-                  onChange={handleFileUpload}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by title, content, or upload a .txt file..."
+                className="w-full bg-transparent outline-none text-white h-10 placeholder:text-white/30 font-sans"
                 />
+            </form>
+            {isSearching && (
+                <button onClick={clearSearch} className="p-2 hover:text-red-500 transition-colors">
+                <X className="w-4 h-4" />
+                </button>
+            )}
 
-                {uploadFile && (
-                    <div className="flex justify-between items-center bg-white/5 px-4 py-2 rounded">
-                        <span className="text-sm truncate max-w-[200px]">{uploadFile.name}</span>
-                        <button 
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setUploadFile(null);
-                                setPreviewUrl(null);
-                                setQuery(""); 
-                            }}
-                            className="text-white/50 hover:text-red-400"
-                        >
-                            <X className="w-4 h-4"/>
-                        </button>
+            <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+                <DialogTrigger asChild>
+                <button className="p-2 hover:text-[#ff4500] transition-colors" title="Upload Image or Text">
+                    <Paperclip className="w-5 h-5" />
+                </button>
+                </DialogTrigger>
+                <DialogContent className="bg-[#0f0f0f] border-white/10 text-white sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Smart Search</DialogTitle>
+                    <DialogDescription>
+                    Upload an image for Visual Search (PCA) or a text file for Semantic Search (LSA).
+                    </DialogDescription>
+                </DialogHeader>
+                
+                <div className="mt-4 space-y-4">
+                    <div
+                        onClick={() => fileInputRef.current?.click()}
+                        className="border-2 border-dashed border-white/20 h-40 flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 rounded-xl transition-colors group"
+                    >
+                        {uploadFile ? (
+                            uploadMode === "image" && previewUrl ? (
+                                <img src={previewUrl} className="h-full w-full object-contain rounded-lg p-2" alt="preview" />
+                            ) : (
+                                <div className="flex flex-col items-center text-[#ff4500]">
+                                    <FileText className="w-10 h-10 mb-2" />
+                                    <span className="text-sm font-medium">{uploadFile.name}</span>
+                                    <span className="text-xs text-white/50">Text file loaded</span>
+                                </div>
+                            )
+                        ) : (
+                            <>
+                                <div className="flex gap-4 mb-2 text-white/40 group-hover:text-white/70 transition-colors">
+                                    <ImageIcon className="w-8 h-8" />
+                                    <FileText className="w-8 h-8" />
+                                </div>
+                                <span className="text-sm text-white/50">Click to upload Image or .txt</span>
+                            </>
+                        )}
                     </div>
-                )}
 
-                <Button
-                  onClick={executeUploadSearch}
-                  disabled={!uploadFile}
-                  className="w-full blood-button"
-                >
-                  Search Artifacts
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+                    <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    accept="image/*,.txt"
+                    onChange={handleFileUpload}
+                    />
+
+                    <Button
+                    onClick={executeUploadSearch}
+                    disabled={!uploadFile}
+                    className="w-full blood-button"
+                    >
+                    Search Artifacts
+                    </Button>
+                </div>
+                </DialogContent>
+            </Dialog>
         </div>
-      </section>
+      </div>
 
-      <main className="max-w-7xl mx-auto px-6">
+      <main className="max-w-7xl mx-auto px-6 mt-4">
         {!isSearching && totalBooks > 0 && (
           <div className="flex justify-end mb-4">
             <span className="text-sm text-[#ff4500] font-mono">
@@ -270,7 +284,9 @@ export function HomePage() {
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
             <div className="w-8 h-8 border-2 border-[#ff4500] border-t-transparent rounded-full animate-spin"></div>
-            <span className="text-white/50">Processing matrix operations...</span>
+            <span className="text-white/50">
+                {isSearching ? "Searching archives..." : "Loading artifacts..."}
+            </span>
           </div>
         ) : (
           <>
@@ -281,7 +297,6 @@ export function HomePage() {
                   onClick={() => navigate(`/book/${book.id}`)}
                   className="group cursor-pointer flex flex-col h-full"
                 >
-                  {/* Container Cover */}
                   <div className="aspect-[2/3] rounded-lg overflow-hidden bg-white/5 relative shadow-lg border border-white/5 group-hover:border-[#ff4500]/50 transition-colors">
                     <ImageWithFallback
                       src={book.coverFile}
@@ -290,13 +305,11 @@ export function HomePage() {
                     />
                   </div>
                   
-                  {/* Container Judul dan Similarity */}
                   <div className="mt-3 flex items-start justify-between gap-3">
                     <h3 className="text-sm font-medium text-white/90 truncate group-hover:text-[#ff4500] transition-colors font-serif flex-1" title={book.title}>
                         {book.title}
                     </h3>
                     
-                    {/* Badge Similarity: Hanya muncul jika searching */}
                     {(book.similarity ?? 0) > 0 && isSearching && (
                         <div className="shrink-0 text-[10px] font-bold text-[#ff4500] border border-[#ff4500] rounded-full px-2 py-0.5 bg-[#ff4500]/5 shadow-[0_0_10px_rgba(255,69,0,0.1)]">
                             {(book.similarity ?? 0).toFixed(1)}%

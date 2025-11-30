@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { getBookById } from "../services/bookService";
 import { getRecommendations, type SearchResultItem } from "../services/searchService";
 import { ImageWithFallback } from "../figma/ImageWithFallback";
-import { ArrowLeft, FileText } from "lucide-react";
+import { ArrowLeft, Search, FileText } from "lucide-react";
 import type { Book } from "../types/book";
 
 export function BookDetailPage() {
@@ -13,6 +13,8 @@ export function BookDetailPage() {
   const [book, setBook] = useState<Book | null>(null);
   const [recommendations, setRecommendations] = useState<SearchResultItem[]>([]);
   const [loading, setLoading] = useState(true);
+  
+  const [navSearchQuery, setNavSearchQuery] = useState("");
 
   useEffect(() => {
     if (!id) return;
@@ -30,6 +32,13 @@ export function BookDetailPage() {
       .finally(() => setLoading(false));
   }, [id]);
 
+  const handleNavSearch = (e: React.FormEvent) => {
+      e.preventDefault();
+      if (navSearchQuery.trim()) {
+          navigate(`/?q=${encodeURIComponent(navSearchQuery)}`);
+      }
+  };
+
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center text-white/50">
         <div className="flex flex-col items-center gap-4">
@@ -43,20 +52,31 @@ export function BookDetailPage() {
 
   return (
     <div className="min-h-screen text-white pb-20">
-        {/* Navbar */}
-        <nav className="p-6 border-b border-white/5 bg-background/50 backdrop-blur-md sticky top-0 z-50">
-            <div className="max-w-6xl mx-auto">
+        {/* Navbar Sticky */}
+        <nav className="sticky top-0 z-50 bg-[#0a0a0a]/90 backdrop-blur-xl border-b border-white/5 py-4 px-6 shadow-md">
+            <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
                 <button 
                     onClick={() => navigate("/")} 
-                    className="flex items-center gap-2 text-white/70 hover:text-[#ff4500] transition-colors"
+                    className="flex items-center gap-2 text-white/70 hover:text-[#ff4500] transition-colors shrink-0"
                 >
-                    <ArrowLeft className="w-4 h-4"/> Back to Archives
+                    <ArrowLeft className="w-5 h-5"/> 
+                    <span className="hidden sm:inline">Back to Archives</span>
                 </button>
+
+                <form onSubmit={handleNavSearch} className="flex-1 max-w-md relative group">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 group-focus-within:text-[#ff4500] transition-colors" />
+                    <input 
+                        type="text" 
+                        value={navSearchQuery}
+                        onChange={(e) => setNavSearchQuery(e.target.value)}
+                        placeholder="Search another artifact..."
+                        className="w-full bg-black/40 border border-white/10 rounded-full py-2 pl-10 pr-4 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-[#ff4500]/50 transition-all"
+                    />
+                </form>
             </div>
         </nav>
 
         <div className="max-w-6xl mx-auto px-6 mt-10 grid lg:grid-cols-12 gap-10">
-            {/* Cover Section */}
             <div className="lg:col-span-4">
                 <div className="aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/10 sticky top-24 bg-white/5">
                     <ImageWithFallback 
@@ -67,7 +87,6 @@ export function BookDetailPage() {
                 </div>
             </div>
 
-            {/* Content Section */}
             <div className="lg:col-span-8 space-y-8">
                 <div>
                     <h1 className="text-4xl md:text-5xl font-bold font-serif leading-tight text-white">{book.title}</h1>
@@ -80,7 +99,6 @@ export function BookDetailPage() {
 
                 <div className="space-y-4">
                     <h3 className="text-xl font-serif text-[#ff4500]">Artifact Content</h3>
-                    {/* Render content file text */}
                     <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-[500px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent shadow-inner">
                         {book.content ? (
                             <pre className="font-serif text-lg leading-relaxed text-white/80 whitespace-pre-wrap font-sans text-justify">
@@ -95,7 +113,6 @@ export function BookDetailPage() {
                     </div>
                 </div>
 
-                {/* Recommendations Section */}
                 <div className="pt-8 border-t border-white/10">
                     <h3 className="text-2xl font-serif mb-6 border-l-4 border-[#ff4500] pl-4 text-white">Related Artifacts</h3>
                     {recommendations.length > 0 ? (
@@ -106,7 +123,6 @@ export function BookDetailPage() {
                                     onClick={() => navigate(`/book/${rec.book.id}`)} 
                                     className="cursor-pointer group flex flex-col h-full"
                                 >
-                                    {/* Cover Recommendations */}
                                     <div className="aspect-[2/3] rounded-lg overflow-hidden relative border border-white/5 shadow-lg group-hover:border-[#ff4500]/50 transition-colors">
                                         <ImageWithFallback 
                                             src={rec.book.coverFile} 
@@ -115,7 +131,6 @@ export function BookDetailPage() {
                                         />
                                     </div>
                                     
-                                    {/* Info Recommendations (Same style as HomePage) */}
                                     <div className="mt-3 flex items-start justify-between gap-2">
                                         <p className="text-sm font-medium text-white/90 truncate group-hover:text-[#ff4500] transition-colors font-serif flex-1" title={rec.book.title}>
                                             {rec.book.title}
