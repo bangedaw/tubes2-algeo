@@ -20,7 +20,7 @@ export function BookDetailPage() {
     if (!id) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
-    window.scrollTo(0,0);
+    window.scrollTo(0, 0);
 
     Promise.all([
         getBookById(id),
@@ -111,7 +111,7 @@ export function BookDetailPage() {
                         <h3 className="text-xl font-serif text-[#ff4500]">Artifact Content</h3>
                         
                         {/* REVISI: Konten Buku menggunakan kode yang Anda minta */}
-                        <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-[500px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent shadow-inner">
+                        <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-[500px] overflow-y-auto shadow-inner [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
                             {book.content ? (
                                 <pre className="font-serif text-lg leading-relaxed text-white/80 whitespace-pre-wrap font-sans text-justify">
                                     {book.content}

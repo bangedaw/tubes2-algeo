@@ -189,7 +189,7 @@ export function HomePage() {
       {/* 2. Search Bar Container (Sticky) */}
       {/* Menggunakan top-4 agar ada jarak sedikit dari atas browser saat scroll */}
       <div className="sticky top-4 z-50 px-6">
-        <div className="max-w-3xl mx-auto glass-panel rounded-full p-2 flex items-center gap-3 px-4 bg-black/60 border border-white/10 shadow-2xl backdrop-blur-xl">
+        <div className="max-w-3xl mx-auto rounded-full p-2 flex items-center gap-3 px-4 bg-white/10 border border-white/10 shadow-2xl backdrop-blur-xl">
             <Search className="w-5 h-5 text-white/40" />
             <form onSubmit={handleSearch} className="flex-1">
                 <input
@@ -274,7 +274,7 @@ export function HomePage() {
                     <Button
                     onClick={executeUploadSearch}
                     disabled={!uploadFile}
-                    className="w-full blood-button"
+                    className="w-full bg-gradient-to-r from-primary to-[#cc3700] text-white shadow-lg shadow-orange-900/20 hover:shadow-orange-600/40 hover:scale-[1.02] active:scale-95 transition-transform duration-300 border-0"
                     >
                     Search Artifacts
                     </Button>
