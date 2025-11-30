@@ -43,7 +43,6 @@ export function BookDetailPage() {
 
   return (
     <div className="min-h-screen text-white pb-20">
-        {/* Navbar */}
         <nav className="p-6 border-b border-white/5 bg-background/50 backdrop-blur-md sticky top-0 z-50">
             <div className="max-w-6xl mx-auto">
                 <button 
@@ -56,19 +55,16 @@ export function BookDetailPage() {
         </nav>
 
         <div className="max-w-6xl mx-auto px-6 mt-10 grid lg:grid-cols-12 gap-10">
-            {/* Cover */}
             <div className="lg:col-span-4">
                 <div className="aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/10 sticky top-24">
-                    {/* Menggunakan URL dari service (ASSET_BASE_URL + filename) */}
-                    <ImageWithFallback
-                        src={book.coverFile}
+                    <ImageWithFallback 
+                        src={book.coverFile} 
+                        className="w-full h-full object-cover"
                         alt={book.title}
-                        className="w-full h-full object-cover transition-transform group-hover:scale-110"
-                        />
+                    />
                 </div>
             </div>
 
-            {/* Info */}
             <div className="lg:col-span-8 space-y-8">
                 <div>
                     <h1 className="text-4xl md:text-5xl font-bold font-serif leading-tight">{book.title}</h1>
@@ -80,21 +76,21 @@ export function BookDetailPage() {
                 </div>
 
                 <div className="space-y-4">
-                    <h3 className="text-xl font-serif text-[#ff4500]">Book Content</h3>
-                    <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-80 overflow-y-auto font-serif text-lg leading-relaxed text-white/80 scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent">
-                        {/* Di sini nanti bisa fetch isi text file jika diperlukan */}
-                        <p>
-                            Content preview for <strong>{book.title}</strong> is available in the archive file: 
-                            <span className="font-mono text-[#ff4500] ml-2">{book.textFile}</span>.
-                        </p>
-                        <p className="mt-4 text-white/50 text-base">
-                            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. 
-                            Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
-                        </p>
+                    <h3 className="text-xl font-serif text-[#ff4500]">Artifact Content</h3>
+                    {/* REVISI: Load Content Langsung */}
+                    <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-[500px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent">
+                        {book.content ? (
+                            <pre className="font-serif text-lg leading-relaxed text-white/80 whitespace-pre-wrap font-sans">
+                                {book.content}
+                            </pre>
+                        ) : (
+                            <div className="flex items-center justify-center h-full text-white/30 italic">
+                                Content not available or failed to load.
+                            </div>
+                        )}
                     </div>
                 </div>
 
-                {/* Recommendations */}
                 <div className="pt-8 border-t border-white/10">
                     <h3 className="text-2xl font-serif mb-6 border-l-4 border-[#ff4500] pl-4">Related Artifacts</h3>
                     {recommendations.length > 0 ? (
@@ -105,21 +101,23 @@ export function BookDetailPage() {
                                     onClick={() => navigate(`/book/${rec.book.id}`)} 
                                     className="cursor-pointer group"
                                 >
-                                    <div className="aspect-[2/3] rounded-lg overflow-hidden relative border border-white/5">
+                                    <div className="aspect-[2/3] rounded-lg overflow-hidden relative border border-white/5 shadow-lg">
                                         <ImageWithFallback 
                                             src={rec.book.coverFile} 
-                                            className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                             alt={rec.book.title}
                                         />
-                                        <div className="absolute bottom-0 w-full bg-gradient-to-t from-black to-transparent pt-8 pb-2 px-2">
-                                            <div className="text-center text-xs font-bold text-[#ff4500] bg-black/60 backdrop-blur-sm rounded py-1">
-                                                {rec.similarity.toFixed(1)}% Match
-                                            </div>
+                                    </div>
+                                    
+                                    {/* REVISI: Tampilan Rekomendasi sama dengan Homepage */}
+                                    <div className="mt-3 flex items-start justify-between gap-2">
+                                        <p className="text-sm font-medium truncate group-hover:text-[#ff4500] transition-colors font-serif flex-1">
+                                            {rec.book.title}
+                                        </p>
+                                        <div className="shrink-0 text-[10px] font-bold text-[#ff4500] border border-[#ff4500] rounded-full px-2 py-0.5">
+                                            {rec.similarity.toFixed(1)}% Match
                                         </div>
                                     </div>
-                                    <p className="mt-2 text-sm font-medium truncate group-hover:text-[#ff4500] transition-colors">
-                                        {rec.book.title}
-                                    </p>
                                 </div>
                             ))}
                         </div>

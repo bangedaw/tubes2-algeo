@@ -1,8 +1,11 @@
 package handlers
 
 import (
+	"fmt"
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -51,7 +54,7 @@ func (h *BookHandler) ListBooks(c *gin.Context) {
 	})
 }
 
-// GetBook responds with a single book by ID.
+// GetBook responds with a single book by ID AND its content.
 func (h *BookHandler) GetBook(c *gin.Context) {
 	id := c.Param("id")
 	book, ok := h.repo.GetByID(id)
@@ -60,5 +63,25 @@ func (h *BookHandler) GetBook(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, book)
+	// Read content from file
+	contentPath := filepath.Join(h.repo.GetDataRoot(), book.TextFile)
+	contentBytes, err := os.ReadFile(contentPath)
+	
+	contentStr := ""
+	if err != nil {
+		// Log error internally, but don't fail the request completely
+		fmt.Printf("Error reading file %s: %v\n", contentPath, err)
+		contentStr = "Error loading book content."
+	} else {
+		contentStr = string(contentBytes)
+	}
+
+	// Extend response with content
+	c.JSON(http.StatusOK, gin.H{
+		"id":         book.ID,
+		"title":      book.Title,
+		"text_file":  book.TextFile,
+		"cover_file": book.CoverFile,
+		"content":    contentStr,
+	})
 }

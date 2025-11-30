@@ -18,8 +18,9 @@ type Book struct {
 
 // Repository keeps all books in-memory for fast pagination and lookups.
 type Repository struct {
-	books []Book
-	byID  map[string]Book
+	books    []Book
+	byID     map[string]Book
+	DataRoot string // Added to allow reading file content
 }
 
 // NewRepository loads mapper.json from the provided datasetPath directory.
@@ -64,8 +65,9 @@ func NewRepository(datasetPath string) (*Repository, error) {
 	})
 
 	repo := &Repository{
-		books: items,
-		byID:  make(map[string]Book, len(items)),
+		books:    items,
+		byID:     make(map[string]Book, len(items)),
+		DataRoot: resolvedPath, // Store root path
 	}
 
 	for _, item := range items {
@@ -131,6 +133,7 @@ func (r *Repository) GetByID(id string) (Book, bool) {
 	return book, ok
 }
 
+// FindByCover finds a book that matches the cover filename.
 func (r *Repository) FindByCover(coverFilename string) *Book {
 	for i := range r.books {
 		if filepath.Base(r.books[i].CoverFile) == coverFilename {
@@ -138,4 +141,9 @@ func (r *Repository) FindByCover(coverFilename string) *Book {
 		}
 	}
 	return nil
+}
+
+// GetDataRoot returns the base path of the dataset
+func (r *Repository) GetDataRoot() string {
+	return r.DataRoot
 }

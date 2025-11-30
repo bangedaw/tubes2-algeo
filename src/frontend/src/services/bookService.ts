@@ -1,7 +1,6 @@
 import type { Book, BookApi, PaginatedBooksResponse } from "../types/book";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8080/api").replace(/\/$/, "");
-
 export const ASSET_BASE_URL = API_BASE_URL.replace(/\/api$/, "");
 
 type PaginatedApiIdsResponse = {
@@ -12,16 +11,15 @@ type PaginatedApiIdsResponse = {
   totalPages: number;
 };
 
-// Mapper: Mengubah format Backend (snake_case) ke Frontend (camelCase)
 export const mapBook = (payload: BookApi, similarity?: number): Book => ({
   id: payload.id,
   title: payload.title,
   textFile: payload.text_file,
-  coverFile: `${ASSET_BASE_URL}/${payload.cover_file}`,
+  coverFile: `${ASSET_BASE_URL}/${payload.cover_file}`, 
+  content: payload.content,
   similarity: similarity ?? 0,
 });
 
-// Helper untuk parse JSON dengan aman
 const handleResponse = async <T>(response: Response): Promise<T> => {
   const text = await response.text();
   if (!response.ok) {
@@ -30,7 +28,7 @@ const handleResponse = async <T>(response: Response): Promise<T> => {
         const json = JSON.parse(text);
         errorMsg = json.error || errorMsg;
     } catch {
-        // ignore json parse error
+        // ignore
     }
     throw new Error(errorMsg || "API Request Failed");
   }
