@@ -47,9 +47,8 @@ export function HomePage() {
   const displayStart = totalBooks === 0 ? 0 : (currentPage - 1) * BOOKS_PER_PAGE + 1;
   const displayEnd = Math.min(currentPage * BOOKS_PER_PAGE, totalBooks);
 
-  // --- 1. Effect: Handle Default Book Loading (Pagination) ---
+  // --- Effect: Handle Default Book Loading (Pagination) ---
   useEffect(() => {
-    // Hanya load default books jika TIDAK sedang searching (URL query kosong)
     if (!searchParams.get("q")) {
         setIsLoading(true);
         getBooks(currentPage, BOOKS_PER_PAGE)
@@ -63,21 +62,19 @@ export function HomePage() {
         .catch((err) => setError(err.message))
         .finally(() => setIsLoading(false));
     }
-  }, [currentPage, searchParams]); // Run when page changes OR when search params cleared
+  }, [currentPage, searchParams]);
 
-  // --- 2. Effect: Handle Search from URL ---
+  // --- Effect: Handle Search from URL ---
   useEffect(() => {
     const urlQuery = searchParams.get("q");
     
     if (urlQuery) {
-        setQuery(urlQuery); // Sync input box
+        setQuery(urlQuery);
         setIsSearching(true);
         performTextSearch(urlQuery);
     } else {
-        // Jika URL query dihapus (misal user back button), reset state search
         setQuery("");
         setIsSearching(false);
-        // Effect #1 akan handle fetching default books
     }
   }, [searchParams]); 
 
@@ -136,7 +133,6 @@ export function HomePage() {
       if (!uploadFile) return;
       setUploadDialogOpen(false);
       
-      // Reset URL query jika image search (karena state lokal)
       if (uploadMode === "image") {
           setSearchParams({}); 
           setIsSearching(true);
@@ -152,7 +148,6 @@ export function HomePage() {
               setIsLoading(false);
           }
       } else {
-          // Text mode via LSA
           setSearchParams({ q: query }); 
       }
   };
@@ -165,7 +160,13 @@ export function HomePage() {
     setUploadFile(null);
     setPreviewUrl(null);
     setError(null);
-    setSearchParams({}); // Ini akan mentrigger Effect #1
+    setSearchParams({}); 
+    fetchDefaultBooks();
+  };
+
+  // Helper agar fetchDefaultBooks bisa dipanggil di clearSearch tanpa duplicate logic
+  const fetchDefaultBooks = () => {
+    // Logic sudah di-handle oleh useEffect ketika searchParams kosong
   };
 
   const displayBooks = isSearching
@@ -175,8 +176,8 @@ export function HomePage() {
   return (
     <div className="min-h-screen text-white pb-20">
       
-      {/* 1. Header Judul (Normal Flow) */}
-      <div className="pt-20 pb-6 px-6 text-center">
+      {/* 1. Header Judul (Normal Flow - Ikut Scroll) */}
+      <div className="pt-20 pb-8 px-6 text-center">
         <h1 
             onClick={clearSearch}
             className="text-5xl font-bold font-serif cursor-pointer hover:text-[#ff4500] transition-colors"
@@ -186,8 +187,9 @@ export function HomePage() {
       </div>
 
       {/* 2. Search Bar Container (Sticky) */}
-      <div className="sticky top-0 z-50 px-6 pb-6 pt-2 bg-gradient-to-b from-[#0a0a0a] via-[#0a0a0a]/90 to-transparent backdrop-blur-sm">
-        <div className="max-w-3xl mx-auto glass-panel rounded-full p-2 flex items-center gap-3 px-4 bg-black/60 border border-white/10 shadow-2xl backdrop-blur-md">
+      {/* Menggunakan top-4 agar ada jarak sedikit dari atas browser saat scroll */}
+      <div className="sticky top-4 z-50 px-6">
+        <div className="max-w-3xl mx-auto glass-panel rounded-full p-2 flex items-center gap-3 px-4 bg-black/60 border border-white/10 shadow-2xl backdrop-blur-xl">
             <Search className="w-5 h-5 text-white/40" />
             <form onSubmit={handleSearch} className="flex-1">
                 <input
@@ -252,6 +254,23 @@ export function HomePage() {
                     onChange={handleFileUpload}
                     />
 
+                    {uploadFile && (
+                        <div className="flex justify-between items-center bg-white/5 px-4 py-2 rounded">
+                            <span className="text-sm truncate max-w-[200px]">{uploadFile.name}</span>
+                            <button 
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setUploadFile(null);
+                                    setPreviewUrl(null);
+                                    setQuery(""); 
+                                }}
+                                className="text-white/50 hover:text-red-400"
+                            >
+                                <X className="w-4 h-4"/>
+                            </button>
+                        </div>
+                    )}
+
                     <Button
                     onClick={executeUploadSearch}
                     disabled={!uploadFile}
@@ -265,7 +284,7 @@ export function HomePage() {
         </div>
       </div>
 
-      <main className="max-w-7xl mx-auto px-6 mt-4">
+      <main className="max-w-7xl mx-auto px-6 mt-8">
         {!isSearching && totalBooks > 0 && (
           <div className="flex justify-end mb-4">
             <span className="text-sm text-[#ff4500] font-mono">
