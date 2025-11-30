@@ -139,7 +139,12 @@ func (lsa *LSAModel) QueryDocument(content string) ([]float64, error) {
 	queryEmb := make([]float64, actualK)
 
 	for i := 0; i < actualK; i++ {
-		queryEmb[i] = qU[i]
+		sigma := lsa.SVD.S[i]
+		if sigma > 1e-15 {
+			queryEmb[i] = qU[i] / sigma
+		} else {
+			queryEmb[i] = 0
+		}
 	}
 
 	queryEmb = matrix.NormalizeVector(queryEmb)

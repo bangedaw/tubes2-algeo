@@ -66,9 +66,11 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, er
 
 	fmt.Printf("[LOADER] Memuat %d entri dari mapper...\n", len(mapper))
 	
-	for _, entry := range mapper {
+	for id, entry := range mapper {
 		// 1. Load Image
-		img, err := image.LoadImage(filepath.Join(dataRoot, entry.Cover))
+		// Image tetap menggunakan filename karena pencarian gambar mengembalikan nama file
+		imgPath := filepath.Join(dataRoot, entry.Cover)
+		img, err := image.LoadImage(imgPath)
 		if err == nil {
 			images[filepath.Base(entry.Cover)] = img
 		}
@@ -77,8 +79,7 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, er
 		txtPath := filepath.Join(dataRoot, entry.Txt)
 		txtBytes, err := os.ReadFile(txtPath)
 		if err == nil {
-			filename := filepath.Base(entry.Txt)
-			docContents[filename] = string(txtBytes)
+			docContents[id] = string(txtBytes)
 		}
 	}
 	return images, docContents, nil
@@ -160,9 +161,7 @@ func main() {
 	log.Printf("[INFO] Root Data: %s", dataRoot)
 
 	// 1. Inisialisasi Model (LSA & PCA)
-	// Langkah ini penting agar variabel global lsaModel dan pcaModel terisi
 	if err := initModels(dataRoot); err != nil {
-		// Jangan fatal jika hanya development, tapi sebaiknya fatal di production
 		log.Printf("[ERROR] Init models failed: %v", err)
 	}
 
@@ -185,7 +184,6 @@ func main() {
 	}))
 
 	// 4. Register Routes
-	// PERBAIKAN: Mengirimkan 4 argumen sesuai definisi di routes.go
 	api.RegisterRoutes(r, repo, lsaModel, pcaModel)
 
 	// 5. Static Files untuk Cover Buku

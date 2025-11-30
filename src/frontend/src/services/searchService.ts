@@ -1,9 +1,10 @@
 // src/frontend/src/services/searchService.ts
 
 import { mapBook } from "./bookService";
-import type { BookApi } from "../types/book"; // Import type only
+import type { BookApi } from "../types/book";
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
+// Hapus trailing slash jika ada
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8080/api").replace(/\/$/, "");
 
 // Struktur item hasil search dari backend
 interface SearchResultItemApi {
@@ -12,7 +13,7 @@ interface SearchResultItemApi {
 }
 
 interface SearchResponse {
-  data: SearchResultItemApi[];
+  data: SearchResultItemApi[] | null; // Bisa null jika backend error
 }
 
 // Tipe untuk UI
@@ -24,12 +25,19 @@ export interface SearchResultItem {
 const handleSearchResponse = async (response: Response): Promise<SearchResultItem[]> => {
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || "Search failed");
+    // Parse error JSON if possible
+    try {
+        const json = JSON.parse(text);
+        throw new Error(json.error || "Search failed");
+    } catch {
+        throw new Error(text || "Search failed");
+    }
   }
   const json: SearchResponse = await response.json();
   
-  // Mapping data backend ke frontend
-  return json.data.map((item) => ({
+  const data = json.data || [];
+
+  return data.map((item) => ({
     book: mapBook(item.book, item.similarity),
     similarity: item.similarity
   }));
