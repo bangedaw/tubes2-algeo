@@ -18,6 +18,7 @@ import {
   type SearchResultItem,
 } from "../services/searchService";
 import type { Book } from "../types/book";
+import { Footer } from "./Footer";
 
 const BOOKS_PER_PAGE = 8;
 
@@ -164,7 +165,6 @@ export function HomePage() {
     fetchDefaultBooks();
   };
 
-  // Helper agar fetchDefaultBooks bisa dipanggil di clearSearch tanpa duplicate logic
   const fetchDefaultBooks = () => {
     // Logic sudah di-handle oleh useEffect ketika searchParams kosong
   };
@@ -176,7 +176,6 @@ export function HomePage() {
   return (
     <div className="min-h-screen text-white pb-20">
       
-      {/* 1. Header Judul (Normal Flow - Ikut Scroll) */}
       <div className="pt-20 pb-8 px-6 text-center">
         <h1 
             onClick={clearSearch}
@@ -186,8 +185,6 @@ export function HomePage() {
         </h1>
       </div>
 
-      {/* 2. Search Bar Container (Sticky) */}
-      {/* Menggunakan top-4 agar ada jarak sedikit dari atas browser saat scroll */}
       <div className="sticky top-4 z-50 px-6">
         <div className="max-w-3xl mx-auto glass-panel rounded-full p-2 flex items-center gap-3 px-4 bg-black/60 border border-white/10 shadow-2xl backdrop-blur-xl">
             <Search className="w-5 h-5 text-white/40" />
@@ -371,6 +368,7 @@ export function HomePage() {
           </>
         )}
       </main>
+      <Footer />
     </div>
   );
 }

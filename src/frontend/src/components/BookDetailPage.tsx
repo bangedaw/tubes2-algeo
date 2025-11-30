@@ -5,6 +5,7 @@ import { getRecommendations, type SearchResultItem } from "../services/searchSer
 import { ImageWithFallback } from "../figma/ImageWithFallback";
 import { ArrowLeft, Search, FileText } from "lucide-react";
 import type { Book } from "../types/book";
+import { Footer } from "./Footer";
 
 export function BookDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -82,7 +83,6 @@ export function BookDetailPage() {
             {/* --- TOP SECTION: Split Layout (Cover Left, Content Right) --- */}
             <div className="grid lg:grid-cols-12 gap-10 mb-16">
                 
-                {/* Left Column: Cover + Metadata (Moved Here) */}
                 <div className="lg:col-span-4">
                     <div className="aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/10 sticky top-24 bg-white/5">
                         <ImageWithFallback 
@@ -92,7 +92,6 @@ export function BookDetailPage() {
                         />
                     </div>
                     
-                    {/* REVISI: Metadata ID & Source dipindah ke sini */}
                     <div className="mt-4 flex justify-center gap-3 text-sm text-white/40 font-mono">
                         <span>ID: {book.id}</span>
                         <span>•</span>
@@ -104,13 +103,11 @@ export function BookDetailPage() {
                 <div className="lg:col-span-8 flex flex-col h-full">
                     <div className="mb-3">
                         <h1 className="text-4xl md:text-5xl font-bold font-serif leading-tight text-white mb-3">{book.title}</h1>
-                        {/* Metadata ID dihapus dari sini */}
                     </div>
 
                     <div className="flex-1 flex flex-col gap-3">
                         <h3 className="text-xl font-serif text-[#ff4500]">Artifact Content</h3>
                         
-                        {/* REVISI: Konten Buku menggunakan kode yang Anda minta */}
                         <div className="p-6 bg-white/5 rounded-xl border border-white/10 h-[500px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent shadow-inner">
                             {book.content ? (
                                 <pre className="font-serif text-lg leading-relaxed text-white/80 whitespace-pre-wrap font-sans text-justify">
@@ -127,7 +124,7 @@ export function BookDetailPage() {
                 </div>
             </div>
 
-            {/* --- BOTTOM SECTION: Related Artifacts (Full Width) --- */}
+            {/* --- BOTTOM SECTION: Related Artifacts --- */}
             <div className="border-t border-white/10 pt-10">
                 <h3 className="text-3xl font-serif mb-8 border-l-4 border-[#ff4500] pl-4 text-white">Related Artifacts</h3>
                 
@@ -166,6 +163,7 @@ export function BookDetailPage() {
             </div>
 
         </div>
+        <Footer />
     </div>
   );
 }
