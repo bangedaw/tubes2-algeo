@@ -1,14 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Paperclip,
-  X,
-  AlertCircle,
-  FileText,
-  Image as ImageIcon,
-} from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Paperclip, X, AlertCircle, FileText, Image as ImageIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "./ui/button";
 import {
@@ -37,9 +28,7 @@ export function HomePage() {
   // --- State ---
   const [query, setQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchResultItem[] | null>(
-    null
-  );
+  const [searchResults, setSearchResults] = useState<SearchResultItem[] | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [books, setBooks] = useState<Book[]>([]);
@@ -52,14 +41,11 @@ export function HomePage() {
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [uploadMode, setUploadMode] = useState<"image" | "text">("image"); // Untuk membedakan mode upload
+  const [uploadMode, setUploadMode] = useState<"image" | "text">("image");
 
-  // --- Helpers for Display ---
-  const displayStart =
-    totalBooks === 0 ? 0 : (currentPage - 1) * BOOKS_PER_PAGE + 1;
+  const displayStart = totalBooks === 0 ? 0 : (currentPage - 1) * BOOKS_PER_PAGE + 1;
   const displayEnd = Math.min(currentPage * BOOKS_PER_PAGE, totalBooks);
 
-  // --- 1. Fetch Default Books (Pagination) ---
   useEffect(() => {
     if (isSearching) return;
 
@@ -81,7 +67,6 @@ export function HomePage() {
     };
   }, [currentPage, isSearching]);
 
-  // --- 2. Handle Text Search (LSA) ---
   const handleSearch = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!query.trim()) {
@@ -94,70 +79,62 @@ export function HomePage() {
     setError(null);
 
     try {
-      // Menggunakan query string dari input atau hasil bacaan file txt
       const results = await searchBooksByText(query);
       setSearchResults(results);
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to perform search.";
+      const msg = err instanceof Error ? err.message : "Failed to perform search.";
       setError(msg);
     } finally {
       setIsLoading(false);
     }
   };
 
-  // --- 3. Handle File Upload (Image PCA / Text LSA) ---
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setError(null);
 
-    // Case 1: Image Upload (PCA Search)
     if (file.type.startsWith("image/")) {
-      setUploadMode("image");
-      setUploadFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
-    }
-    // Case 2: Text Upload (LSA Search - Bonus Feature)
+        setUploadMode("image");
+        setUploadFile(file);
+        setPreviewUrl(URL.createObjectURL(file));
+    } 
     else if (file.type === "text/plain") {
-      setUploadMode("text");
-      setUploadFile(file);
-      // Baca isi file teks untuk preview atau langsung search
-      try {
-        const text = await file.text();
-        setQuery(text); // Masukkan ke search bar agar user tahu isinya
-        setPreviewUrl(null); // Tidak ada preview gambar
+        setUploadMode("text");
+        setUploadFile(file);
+        try {
+            const text = await file.text();
+            setQuery(text); 
+            setPreviewUrl(null); 
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      } catch (err) {
-        setError("Failed to read text file.");
-      }
+        } catch (err) {
+            setError("Failed to read text file.");
+        }
     } else {
-      setError("Unsupported file type. Please upload an Image or .txt file.");
+        setError("Unsupported file type. Please upload an Image or .txt file.");
     }
   };
 
   const executeUploadSearch = async () => {
-    if (!uploadFile) return;
-    setUploadDialogOpen(false);
-    setIsSearching(true);
-    setIsLoading(true);
+      if (!uploadFile) return;
+      setUploadDialogOpen(false);
+      setIsSearching(true);
+      setIsLoading(true);
 
-    try {
-      if (uploadMode === "image") {
-        const results = await searchBooksByImage(uploadFile);
-        setSearchResults(results);
-      } else {
-        // Jika mode text, kita sudah setQuery di handleFileUpload
-        // Tinggal panggil fungsi search text biasa
-        await handleSearch();
+      try {
+          if (uploadMode === "image") {
+              const results = await searchBooksByImage(uploadFile);
+              setSearchResults(results);
+          } else {
+              await handleSearch(); 
+          }
+      } catch (err) {
+          const msg = err instanceof Error ? err.message : "Search failed.";
+          setError(msg);
+      } finally {
+          setIsLoading(false);
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Search failed.";
-      setError(msg);
-    } finally {
-      setIsLoading(false);
-    }
   };
 
   const clearSearch = () => {
@@ -170,14 +147,12 @@ export function HomePage() {
     setError(null);
   };
 
-  // Determine what to display
   const displayBooks = isSearching
     ? searchResults?.map((r) => ({ ...r.book, similarity: r.similarity })) ?? []
     : books;
 
   return (
     <div className="min-h-screen text-white pb-20">
-      {/* Header & Search Bar */}
       <section className="pt-32 pb-10 px-6 text-center">
         <h1 className="text-5xl font-bold mb-6 font-serif">LunarShelf</h1>
 
@@ -193,21 +168,14 @@ export function HomePage() {
             />
           </form>
           {isSearching && (
-            <button
-              onClick={clearSearch}
-              className="p-2 hover:text-red-500 transition-colors"
-            >
+            <button onClick={clearSearch} className="p-2 hover:text-red-500 transition-colors">
               <X className="w-4 h-4" />
             </button>
           )}
 
-          {/* Upload Dialog */}
           <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
             <DialogTrigger asChild>
-              <button
-                className="p-2 hover:text-primary transition-colors"
-                title="Upload Image or Text"
-              >
+              <button className="p-2 hover:text-[#ff4500] transition-colors" title="Upload Image or Text">
                 <Paperclip className="w-5 h-5" />
               </button>
             </DialogTrigger>
@@ -215,45 +183,34 @@ export function HomePage() {
               <DialogHeader>
                 <DialogTitle>Smart Search</DialogTitle>
                 <DialogDescription>
-                  Upload an image for Visual Search (PCA) or a text file for
-                  Semantic Search (LSA).
+                  Upload an image for Visual Search (PCA) or a text file for Semantic Search (LSA).
                 </DialogDescription>
               </DialogHeader>
-
+              
               <div className="mt-4 space-y-4">
                 <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-white/20 h-40 flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 rounded-xl transition-colors group"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="border-2 border-dashed border-white/20 h-40 flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 rounded-xl transition-colors group"
                 >
-                  {uploadFile ? (
-                    uploadMode === "image" && previewUrl ? (
-                      <img
-                        src={previewUrl}
-                        className="h-full w-full object-contain rounded-lg p-2"
-                        alt="preview"
-                      />
+                    {uploadFile ? (
+                        uploadMode === "image" && previewUrl ? (
+                            <img src={previewUrl} className="h-full w-full object-contain rounded-lg p-2" alt="preview" />
+                        ) : (
+                            <div className="flex flex-col items-center text-[#ff4500]">
+                                <FileText className="w-10 h-10 mb-2" />
+                                <span className="text-sm font-medium">{uploadFile.name}</span>
+                                <span className="text-xs text-white/50">Text file loaded</span>
+                            </div>
+                        )
                     ) : (
-                      <div className="flex flex-col items-center text-primary">
-                        <FileText className="w-10 h-10 mb-2" />
-                        <span className="text-sm font-medium">
-                          {uploadFile.name}
-                        </span>
-                        <span className="text-xs text-white/50">
-                          Text file loaded
-                        </span>
-                      </div>
-                    )
-                  ) : (
-                    <>
-                      <div className="flex gap-4 mb-2 text-white/40 group-hover:text-white/70 transition-colors">
-                        <ImageIcon className="w-8 h-8" />
-                        <FileText className="w-8 h-8" />
-                      </div>
-                      <span className="text-sm text-white/50">
-                        Click to upload Image or .txt
-                      </span>
-                    </>
-                  )}
+                        <>
+                            <div className="flex gap-4 mb-2 text-white/40 group-hover:text-white/70 transition-colors">
+                                <ImageIcon className="w-8 h-8" />
+                                <FileText className="w-8 h-8" />
+                            </div>
+                            <span className="text-sm text-white/50">Click to upload Image or .txt</span>
+                        </>
+                    )}
                 </div>
 
                 <input
@@ -265,22 +222,20 @@ export function HomePage() {
                 />
 
                 {uploadFile && (
-                  <div className="flex justify-between items-center bg-white/5 px-4 py-2 rounded">
-                    <span className="text-sm truncate max-w-[200px]">
-                      {uploadFile.name}
-                    </span>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setUploadFile(null);
-                        setPreviewUrl(null);
-                        setQuery("");
-                      }}
-                      className="text-white/50 hover:text-red-400"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
+                    <div className="flex justify-between items-center bg-white/5 px-4 py-2 rounded">
+                        <span className="text-sm truncate max-w-[200px]">{uploadFile.name}</span>
+                        <button 
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setUploadFile(null);
+                                setPreviewUrl(null);
+                                setQuery(""); 
+                            }}
+                            className="text-white/50 hover:text-red-400"
+                        >
+                            <X className="w-4 h-4"/>
+                        </button>
+                    </div>
                 )}
 
                 <Button
@@ -296,9 +251,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Results Grid */}
       <main className="max-w-7xl mx-auto px-6">
-        {/* Statistics / Count Display */}
         {!isSearching && totalBooks > 0 && (
           <div className="flex justify-end mb-4">
             <span className="text-sm text-[#ff4500] font-mono">
@@ -317,9 +270,7 @@ export function HomePage() {
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
             <div className="w-8 h-8 border-2 border-[#ff4500] border-t-transparent rounded-full animate-spin"></div>
-            <span className="text-white/50">
-              Processing matrix operations...
-            </span>
+            <span className="text-white/50">Processing matrix operations...</span>
           </div>
         ) : (
           <>
@@ -328,38 +279,40 @@ export function HomePage() {
                 <div
                   key={book.id}
                   onClick={() => navigate(`/book/${book.id}`)}
-                  className="group cursor-pointer"
+                  className="group cursor-pointer flex flex-col h-full"
                 >
-                  <div className="aspect-[2/3] rounded-lg overflow-hidden bg-white/5 relative shadow-lg">
-                    {/* Menggunakan book.coverFile yang sudah URL absolut dari service */}
+                  {/* Container Cover */}
+                  <div className="aspect-[2/3] rounded-lg overflow-hidden bg-white/5 relative shadow-lg border border-white/5 group-hover:border-[#ff4500]/50 transition-colors">
                     <ImageWithFallback
                       src={book.coverFile}
                       alt={book.title}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                     />
-
-                    {/* Badge Similarity */}
+                  </div>
+                  
+                  {/* Container Judul dan Similarity */}
+                  <div className="mt-3 flex items-start justify-between gap-3">
+                    <h3 className="text-sm font-medium text-white/90 truncate group-hover:text-[#ff4500] transition-colors font-serif flex-1" title={book.title}>
+                        {book.title}
+                    </h3>
+                    
+                    {/* Badge Similarity: Hanya muncul jika searching */}
                     {(book.similarity ?? 0) > 0 && isSearching && (
-                      <div className="absolute top-2 right-2 bg-black/80 text-[#ff4500] text-xs font-bold px-2 py-1 rounded border border-[#ff4500]/30 backdrop-blur-md">
-                        {(book.similarity ?? 0).toFixed(1)}% Match
-                      </div>
+                        <div className="shrink-0 text-[10px] font-bold text-[#ff4500] border border-[#ff4500] rounded-full px-2 py-0.5 bg-[#ff4500]/5 shadow-[0_0_10px_rgba(255,69,0,0.1)]">
+                            {(book.similarity ?? 0).toFixed(1)}%
+                        </div>
                     )}
                   </div>
-                  <h3 className="mt-3 font-medium truncate group-hover:text-[#ff4500] transition-colors font-serif">
-                    {book.title}
-                  </h3>
                 </div>
               ))}
             </div>
 
-            {/* Empty State */}
             {isSearching && displayBooks.length === 0 && !error && (
-              <div className="text-center py-20 text-white/40">
-                No artifacts found matching your query.
-              </div>
+                <div className="text-center py-20 text-white/40">
+                    No artifacts found matching your query.
+                </div>
             )}
 
-            {/* Pagination (Only show when NOT searching) */}
             {!isSearching && (
               <div className="flex justify-center gap-4 mt-10">
                 <Button
@@ -376,9 +329,7 @@ export function HomePage() {
                 <Button
                   variant="outline"
                   disabled={currentPage === totalPages}
-                  onClick={() =>
-                    setCurrentPage((p) => Math.min(totalPages, p + 1))
-                  }
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   className="border-white/10 hover:bg-white/5 hover:text-[#ff4500]"
                 >
                   <ChevronRight className="w-4 h-4" />

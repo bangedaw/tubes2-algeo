@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
@@ -41,11 +42,10 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 	}
 
 	if req.K <= 0 {
-		req.K = 10 // Default K
+		req.K = 10 
 	}
 
 	// 1. Get Similar Document IDs from LSA
-	// Note: LSA model returns filenames/IDs
 	similarIDs, scores, err := h.lsaModel.SearchByQuery(req.Query, req.K)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "LSA Search failed: " + err.Error()})
@@ -53,16 +53,19 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 	}
 
 	// 2. Map IDs to Book Objects
-	var results []gin.H
+	results := make([]gin.H, 0)
+	
 	for i, id := range similarIDs {
-		// Clean ID if necessary (e.g. remove .txt extension if repo uses filenames)
-		// Assuming repo uses exact filename from mapper.json
+		// Debug log untuk memastikan ID ditemukan di Repo
 		book, ok := h.repo.GetByID(id) 
 		if ok {
 			results = append(results, gin.H{
 				"book":       book,
-				"similarity": scores[i] * 100, // Convert 0-1 to percent
+				"similarity": scores[i] * 100, 
 			})
+		} else {
+			// Jika ID dari LSA tidak ada di Repo, print error di server logs
+			fmt.Printf("[WARN] ID %s from LSA result not found in Repository\n", id)
 		}
 	}
 
@@ -71,7 +74,6 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 
 // SearchImage handles search by uploaded image using PCA
 func (h *SearchHandler) SearchImage(c *gin.Context) {
-	// 1. Read Uploaded File
 	file, _, err := c.Request.FormFile("image")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Image file is required"})
@@ -89,23 +91,12 @@ func (h *SearchHandler) SearchImage(c *gin.Context) {
 	k, _ := strconv.Atoi(kStr)
 	if k <= 0 { k = 10 }
 
-	// 2. Project & Search using PCA
 	queryCoeffs := h.pcaModel.ProjectQuery(img)
 	matches := h.pcaModel.FindSimilarImages(queryCoeffs, k)
 
-	// 3. Map to Books
-	var results []gin.H
+	results := make([]gin.H, 0)
+	
 	for _, match := range matches {
-		// Match.Filename biasanya nama file gambar (cover_xyz.jpg)
-		// Kita perlu cari buku yang punya cover tersebut.
-		// Karena repo.GetByID melookup berdasarkan ID (keys di mapper.json), 
-		// kita perlu strategi lookup. 
-		// ASUMSI: ID di mapper.json sama dengan nama file txt atau key unik.
-		// Jika Repository belum punya method FindByCover, kita iterasi manual atau tambah method.
-		// Untuk efisiensi, kita asumsikan ID buku bisa dilacak, atau kita cari manual di repo:
-		
-		// Fallback: Iterasi repo (lambat untuk dataset besar, tapi oke untuk 500 buku)
-		// Idealnya Repository punya map[CoverFilename]Book
 		bookFound := h.repo.FindByCover(match.Filename)
 		
 		if bookFound != nil {
