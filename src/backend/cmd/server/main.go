@@ -66,7 +66,7 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, ma
 	docContentsPure := make(map[string]string)
 
 	fmt.Printf("[LOADER] Memuat %d entri dari mapper...\n", len(mapper))
-	
+
 	for id, entry := range mapper {
 		// 1. Load Image
 		imgPath := filepath.Join(dataRoot, entry.Cover)
