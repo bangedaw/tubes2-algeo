@@ -1,10 +1,10 @@
 package handlers
 
 import (
-	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"net/http"
 	"sort"
 	"strconv"
@@ -18,15 +18,17 @@ import (
 )
 
 type SearchHandler struct {
-	repo     *books.Repository
-	lsaModel *pkgText.LSAModel
-	pcaModel *pkgImage.PCAModel
+	repo        *books.Repository
+	lsaText     *pkgText.LSAModel
+	lsaDoc      *pkgText.LSAModel
+	pcaModel    *pkgImage.PCAModel
 }
 
-func NewSearchHandler(repo *books.Repository, lsa *pkgText.LSAModel, pca *pkgImage.PCAModel) *SearchHandler {
+func NewSearchHandler(repo *books.Repository, lsaText *pkgText.LSAModel, lsaDoc *pkgText.LSAModel, pca *pkgImage.PCAModel) *SearchHandler {
 	return &SearchHandler{
 		repo:     repo,
-		lsaModel: lsa,
+		lsaText:  lsaText,
+		lsaDoc:   lsaDoc,
 		pcaModel: pca,
 	}
 }
@@ -36,16 +38,14 @@ func calculateTitleScore(query, title string) float64 {
 	title = strings.ToLower(title)
 	if query == title {
 		return 100.0 
-		// sama persis
 	}
 	if strings.Contains(title, query) {
 		return 50.0
-		// separuh sama
 	}
 	return 0.0
 }
 
-// SearchText handles search by query string using LSA
+// SearchText menggunakan lsaText (Title Boosted)
 func (h *SearchHandler) SearchText(c *gin.Context) {
 	var req struct {
 		Query string `json:"query"`
@@ -61,50 +61,33 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 		req.K = 10
 	}
 
-	// 1. Get Similar Document IDs from LSA
-	// Ambil kandidat lebih banyak (misal 100) untuk di-filter ulang dengan title score
-	similarIDs, scores, err := h.lsaModel.SearchByQuery(req.Query, 100)
+	similarIDs, scores, err := h.lsaText.SearchByQuery(req.Query, 100)
 	if err != nil {
-		// Log error tapi jangan langsung fail jika LSA gagal total,
-		// kita masih bisa coba title search (opsional, di sini kita return error dulu)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "LSA Search failed: " + err.Error()})
 		return
 	}
 
-	// 2. Gabungkan Skor (Hybrid)
-	finalScores := make(map[string]float64)
+    
+    finalScores := make(map[string]float64)
 	booksMap := make(map[string]books.Book)
 
-	// A. Masukkan skor dari LSA
 	for i, id := range similarIDs {
 		if book, ok := h.repo.GetByID(id); ok {
 			booksMap[id] = book
-			// Skor LSA 0-1, kita kali 100. Beri bobot misal 50% (0.5)
 			finalScores[id] = (scores[i] * 100) * 0.5
-		} else {
-			fmt.Printf("[WARN] ID %s from LSA result not found in Repository\n", id)
 		}
 	}
 
-	// B. Tambahkan Skor Judul (Iterasi manual karena repo kecil, <1000 buku)
-	// Repository harus mengekspos data buku.
-	// ASUMSI: Kita bisa akses semua buku. Jika repo tidak punya method GetAllBooks,
-	// kita bisa implementasikan atau (untuk saat ini) kita gunakan hack akses internal/public field.
-	// IDEALNYA: Tambahkan method GetAll() di repository.go.
-	// DI SINI: Saya gunakan repo.Page(1, Total()) untuk mendapatkan semua buku.
 	allBooks := h.repo.Page(1, h.repo.Total())
-
 	for _, book := range allBooks {
 		titleScore := calculateTitleScore(req.Query, book.Title)
 		if titleScore > 0 {
 			currentScore := finalScores[book.ID]
-			// Boost title match (misal bobot 0.8)
 			finalScores[book.ID] = currentScore + (titleScore * 0.8)
 			booksMap[book.ID] = book
 		}
 	}
 
-	// 3. Convert Map to Slice & Sort
 	type resultItem struct {
 		Book  books.Book
 		Score float64
@@ -112,7 +95,7 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 
 	var sortedResults []resultItem
 	for id, score := range finalScores {
-		if score > 0 { // Hanya ambil yang punya skor
+		if score > 0 {
 			sortedResults = append(sortedResults, resultItem{
 				Book:  booksMap[id],
 				Score: score,
@@ -120,12 +103,10 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 		}
 	}
 
-	// Sort Descending berdasarkan Score
 	sort.Slice(sortedResults, func(i, j int) bool {
 		return sortedResults[i].Score > sortedResults[j].Score
 	})
 
-	// 4. Limit to K results and Format Response
 	limit := req.K
 	if limit > len(sortedResults) {
 		limit = len(sortedResults)
@@ -136,16 +117,61 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 		item := sortedResults[i]
 		finalResponse[i] = gin.H{
 			"book":       item.Book,
-			"similarity": item.Score, // Skor gabungan
+			"similarity": item.Score,
 		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"data": finalResponse})
 }
 
-// SearchImage handles search by uploaded image using PCA
+// SearchDocument menggunakan lsaDoc (Pure Content)
+func (h *SearchHandler) SearchDocument(c *gin.Context) {
+	fileHeader, err := c.FormFile("document")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Document file is required"})
+		return
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to open file"})
+		return
+	}
+	defer file.Close()
+
+	contentBytes, err := io.ReadAll(file)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read file content"})
+		return
+	}
+	queryContent := string(contentBytes)
+
+	kStr := c.DefaultPostForm("k", "10")
+	k, _ := strconv.Atoi(kStr)
+	if k <= 0 { k = 10 }
+
+	similarIDs, scores, err := h.lsaDoc.SearchByQuery(queryContent, k)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "LSA Search failed: " + err.Error()})
+		return
+	}
+
+	results := make([]gin.H, 0)
+	for i, id := range similarIDs {
+		book, ok := h.repo.GetByID(id)
+		if ok {
+			results = append(results, gin.H{
+				"book":       book,
+				"similarity": scores[i] * 100,
+			})
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": results})
+}
+
 func (h *SearchHandler) SearchImage(c *gin.Context) {
-	file, _, err := c.Request.FormFile("image")
+    file, _, err := c.Request.FormFile("image")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Image file is required"})
 		return

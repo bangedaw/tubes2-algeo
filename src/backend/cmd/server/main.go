@@ -20,20 +20,19 @@ import (
 	"github.com/IRK-23/algeo2-boelangoesonk/pkg/text"
 )
 
-// Struktur Data untuk Mapper
 type BookEntry struct {
 	Title string `json:"title"`
 	Cover string `json:"cover"`
 	Txt   string `json:"txt"`
 }
 
-// Global Variables untuk Model
+// Global Variables
 var (
-	pcaModel *image.PCAModel
-	lsaModel *text.LSAModel
+	pcaModel     *image.PCAModel
+	lsaModelText *text.LSAModel // Untuk Search By Text (Title Boosted)
+	lsaModelDoc  *text.LSAModel // Untuk Search By Document (Pure Content)
 )
 
-// Menentukan lokasi folder data
 func resolveDataRoot() string {
 	candidates := []string{
 		"../../data", "data", "./", "/data",
@@ -45,30 +44,31 @@ func resolveDataRoot() string {
 			}
 		}
 	}
-	return "/data" // Default untuk Docker volume
+	return "/data"
 }
 
-// Fungsi Load Data (Membaca file gambar dan teks)
-func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, error) {
+// Return 3 maps: Images, ContentForTextSearch (Boosted), ContentForDocSearch (Pure)
+func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, map[string]string, error) {
 	mapperPath := filepath.Join(dataRoot, "mapper.json")
 	content, err := os.ReadFile(mapperPath)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	var mapper map[string]BookEntry
 	if err := json.Unmarshal(content, &mapper); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	images := make(map[string]stdimage.Image)
-	docContents := make(map[string]string)
+	
+	docContentsText := make(map[string]string)
+	docContentsPure := make(map[string]string)
 
 	fmt.Printf("[LOADER] Memuat %d entri dari mapper...\n", len(mapper))
 	
 	for id, entry := range mapper {
 		// 1. Load Image
-		// Image tetap menggunakan filename karena pencarian gambar mengembalikan nama file
 		imgPath := filepath.Join(dataRoot, entry.Cover)
 		img, err := image.LoadImage(imgPath)
 		if err == nil {
@@ -79,79 +79,98 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, er
 		txtPath := filepath.Join(dataRoot, entry.Txt)
 		txtBytes, err := os.ReadFile(txtPath)
 		if err == nil {
-			contentWithTitle := fmt.Sprintf("%s %s %s \n %s", entry.Title, entry.Title, entry.Title, string(txtBytes))
-			// diulang 3x biar bobotnya jadi tinggi
-			docContents[id] = contentWithTitle
+			rawContent := string(txtBytes)
+
+			// A. Versi Boosted (3x Judul) - Untuk Query Text Pendek
+			boosted := fmt.Sprintf("%s %s %s \n %s", entry.Title, entry.Title, entry.Title, rawContent)
+			docContentsText[id] = boosted
+
+			// B. Versi Pure - Untuk Query Dokumen
+			pure := fmt.Sprintf("%s", rawContent)
+			docContentsPure[id] = pure
 		}
 	}
-	return images, docContents, nil
+	return images, docContentsText, docContentsPure, nil
 }
 
-// Inisialisasi Model (Cek Cache atau Train Ulang)
 func initModels(dataRoot string) error {
-	cacheDir := filepath.Join(dataRoot, "cache")
+	baseCacheDir := filepath.Join(dataRoot, "cache")
 	
 	// --- 1. PCA Model ---
-	log.Println("[INIT] Mencoba memuat model PCA dari cache...")
+	pcaCacheDir := filepath.Join(baseCacheDir, "pca")
+	log.Println("[INIT] Memuat PCA Model...")
+	
 	var err error
-	pcaModel, err = image.LoadModel(cacheDir)
-	if err == nil {
-		log.Println("[INIT] Model PCA berhasil dimuat dari cache.")
-	} else {
-		log.Printf("[INIT] Cache PCA miss (%v). Memulai training...", err)
-		
-		// Load data hanya jika perlu training
-		imagesMap, _, errLoad := loadData(dataRoot)
-		if errLoad != nil {
-			return fmt.Errorf("gagal load data gambar: %v", errLoad)
+	pcaModel, err = image.LoadModel(pcaCacheDir)
+	
+	// Kita butuh data mentah jika salah satu model perlu di-train
+	var imagesMap map[string]stdimage.Image
+	var textDocs, pureDocs map[string]string
+	dataLoaded := false
+
+	if err != nil {
+		log.Printf("[INIT] Cache PCA miss. Loading data...")
+		imagesMap, textDocs, pureDocs, err = loadData(dataRoot)
+		if err != nil {
+			return err
 		}
-		
+		dataLoaded = true
+
 		if len(imagesMap) > 0 {
 			X, filenames := image.CreateDataMatrix(imagesMap)
-			k := 100 // Jumlah komponen PCA
+			k := 100
 			if len(imagesMap) < k { k = len(imagesMap) }
 			
-			log.Printf("[TRAIN] Melatih PCA dengan k=%d...", k)
+			log.Printf("[TRAIN] Melatih PCA (k=%d)...", k)
 			pcaModel, err = image.TrainPCA(X, k)
-			if err != nil {
-				return fmt.Errorf("training PCA gagal: %v", err)
-			}
+			if err != nil { return err }
 			pcaModel.Filenames = filenames
-			
-			// Save to cache
-			if err := pcaModel.SaveModel(cacheDir); err != nil {
-				log.Printf("[WARN] Gagal menyimpan cache PCA: %v", err)
-			}
+			pcaModel.SaveModel(pcaCacheDir)
 		}
 	}
 
-	// --- 2. LSA Model ---
-	log.Println("[INIT] Mencoba memuat model LSA dari cache...")
-	lsaModel, err = text.LoadModel(cacheDir)
-	if err == nil {
-		log.Println("[INIT] Model LSA berhasil dimuat dari cache.")
-	} else {
-		log.Printf("[INIT] Cache LSA miss (%v). Memulai training...", err)
-		
-		_, docContents, errLoad := loadData(dataRoot)
-		if errLoad != nil {
-			return fmt.Errorf("gagal load data teks: %v", errLoad)
+	// --- 2. LSA Model (Text Search - Title Boosted) ---
+	lsaTextCacheDir := filepath.Join(baseCacheDir, "lsa_text")
+	log.Println("[INIT] Memuat LSA Text Model...")
+	
+	lsaModelText, err = text.LoadModel(lsaTextCacheDir)
+	if err != nil {
+		log.Printf("[INIT] Cache LSA Text miss. Training...")
+		if !dataLoaded {
+			imagesMap, textDocs, pureDocs, err = loadData(dataRoot)
+			if err != nil { return err }
+			dataLoaded = true
 		}
 
-		if len(docContents) > 0 {
-			k := 200 // Jumlah topik LSA
-			if len(docContents) < k { k = len(docContents) }
-			
-			log.Printf("[TRAIN] Melatih LSA dengan k=%d...", k)
-			lsaModel, err = text.TrainLSA(docContents, k)
-			if err != nil {
-				return fmt.Errorf("training LSA gagal: %v", err)
-			}
-			
-			// Save to cache
-			if err := lsaModel.SaveModel(cacheDir); err != nil {
-				log.Printf("[WARN] Gagal menyimpan cache LSA: %v", err)
-			}
+		if len(textDocs) > 0 {
+			k := 200
+			if len(textDocs) < k { k = len(textDocs) }
+			log.Printf("[TRAIN] Melatih LSA Text (Boosted)...")
+			lsaModelText, err = text.TrainLSA(textDocs, k)
+			if err != nil { return err }
+			lsaModelText.SaveModel(lsaTextCacheDir)
+		}
+	}
+
+	// --- 3. LSA Model (Doc Search - Pure Content) ---
+	lsaDocCacheDir := filepath.Join(baseCacheDir, "lsa_doc")
+	log.Println("[INIT] Memuat LSA Document Model...")
+	
+	lsaModelDoc, err = text.LoadModel(lsaDocCacheDir)
+	if err != nil {
+		log.Printf("[INIT] Cache LSA Doc miss. Training...")
+		if !dataLoaded {
+			_, _, pureDocs, err = loadData(dataRoot)
+			if err != nil { return err }
+		}
+
+		if len(pureDocs) > 0 {
+			k := 200
+			if len(pureDocs) < k { k = len(pureDocs) }
+			log.Printf("[TRAIN] Melatih LSA Document (Pure)...")
+			lsaModelDoc, err = text.TrainLSA(pureDocs, k)
+			if err != nil { return err }
+			lsaModelDoc.SaveModel(lsaDocCacheDir)
 		}
 	}
 
@@ -162,18 +181,15 @@ func main() {
 	dataRoot := resolveDataRoot()
 	log.Printf("[INFO] Root Data: %s", dataRoot)
 
-	// 1. Inisialisasi Model (LSA & PCA)
 	if err := initModels(dataRoot); err != nil {
 		log.Printf("[ERROR] Init models failed: %v", err)
 	}
 
-	// 2. Setup Repository
 	repo, err := books.NewRepository(dataRoot)
 	if err != nil {
-		log.Fatalf("[FATAL] Gagal membuat repository buku: %v", err)
+		log.Fatalf("[FATAL] Gagal membuat repository: %v", err)
 	}
 
-	// 3. Setup Router
 	r := gin.Default()
 
 	r.Use(cors.New(cors.Config{
@@ -185,10 +201,9 @@ func main() {
 		MaxAge:           12 * time.Hour,
 	}))
 
-	// 4. Register Routes
-	api.RegisterRoutes(r, repo, lsaModel, pcaModel)
+	// Register Routes dengan 2 Model LSA
+	api.RegisterRoutes(r, repo, lsaModelText, lsaModelDoc, pcaModel)
 
-	// 5. Static Files untuk Cover Buku
 	r.Static("/covers", filepath.Join(dataRoot, "covers"))
 
 	port := os.Getenv("PORT")

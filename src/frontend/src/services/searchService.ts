@@ -1,22 +1,17 @@
-// src/frontend/src/services/searchService.ts
-
 import { mapBook } from "./bookService";
 import type { BookApi } from "../types/book";
 
-// Hapus trailing slash jika ada
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8080/api").replace(/\/$/, "");
 
-// Struktur item hasil search dari backend
 interface SearchResultItemApi {
   book: BookApi;
   similarity: number;
 }
 
 interface SearchResponse {
-  data: SearchResultItemApi[] | null; // Bisa null jika backend error
+  data: SearchResultItemApi[] | null;
 }
 
-// Tipe untuk UI
 export interface SearchResultItem {
   book: ReturnType<typeof mapBook>;
   similarity: number;
@@ -25,7 +20,6 @@ export interface SearchResultItem {
 const handleSearchResponse = async (response: Response): Promise<SearchResultItem[]> => {
   if (!response.ok) {
     const text = await response.text();
-    // Parse error JSON if possible
     try {
         const json = JSON.parse(text);
         throw new Error(json.error || "Search failed");
@@ -34,7 +28,6 @@ const handleSearchResponse = async (response: Response): Promise<SearchResultIte
     }
   }
   const json: SearchResponse = await response.json();
-  
   const data = json.data || [];
 
   return data.map((item) => ({
@@ -58,6 +51,18 @@ export async function searchBooksByImage(file: File, k: number = 10): Promise<Se
   formData.append("k", k.toString());
 
   const response = await fetch(`${API_BASE_URL}/search/image`, {
+    method: "POST",
+    body: formData,
+  });
+  return handleSearchResponse(response);
+}
+
+export async function searchBooksByDocument(file: File, k: number = 10): Promise<SearchResultItem[]> {
+  const formData = new FormData();
+  formData.append("document", file);
+  formData.append("k", k.toString());
+
+  const response = await fetch(`${API_BASE_URL}/search/document`, {
     method: "POST",
     body: formData,
   });

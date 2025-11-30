@@ -11,11 +11,15 @@ import (
 	pkgText "github.com/IRK-23/algeo2-boelangoesonk/pkg/text"
 )
 
-// RegisterRoutes sekarang menerima model juga
-func RegisterRoutes(router *gin.Engine, repo *books.Repository, lsa *pkgText.LSAModel, pca *pkgImage.PCAModel) {
+// Updated: Menerima 2 model LSA
+func RegisterRoutes(router *gin.Engine, repo *books.Repository, lsaText *pkgText.LSAModel, lsaDoc *pkgText.LSAModel, pca *pkgImage.PCAModel) {
 	bookHandler := handlers.NewBookHandler(repo)
-	searchHandler := handlers.NewSearchHandler(repo, lsa, pca)
-	recHandler := handlers.NewRecommendationHandler(repo, lsa)
+	
+	// Handler Recommendation pakai lsaDoc (Pure) agar rekomendasi lebih relevan ke konten
+	recHandler := handlers.NewRecommendationHandler(repo, lsaDoc) 
+	
+	// Handler Search pakai keduanya
+	searchHandler := handlers.NewSearchHandler(repo, lsaText, lsaDoc, pca)
 
 	apiGroup := router.Group("/api")
 	
@@ -32,6 +36,7 @@ func RegisterRoutes(router *gin.Engine, repo *books.Repository, lsa *pkgText.LSA
 	{
 		searchGroup.POST("/text", searchHandler.SearchText)
 		searchGroup.POST("/image", searchHandler.SearchImage)
+		searchGroup.POST("/document", searchHandler.SearchDocument)
 	}
 
 	router.NoRoute(func(c *gin.Context) {

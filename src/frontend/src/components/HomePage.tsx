@@ -15,6 +15,7 @@ import { getBooks } from "../services/bookService";
 import {
   searchBooksByText,
   searchBooksByImage,
+  searchBooksByDocument,
   type SearchResultItem,
 } from "../services/searchService";
 import type { Book } from "../types/book";
@@ -117,14 +118,7 @@ export function HomePage() {
     else if (file.type === "text/plain") {
         setUploadMode("text");
         setUploadFile(file);
-        try {
-            const text = await file.text();
-            setQuery(text); 
-            setPreviewUrl(null); 
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        } catch (err) {
-            setError("Failed to read text file.");
-        }
+        setPreviewUrl(null);
     } else {
         setError("Unsupported file type. Please upload an Image or .txt file.");
     }
@@ -134,22 +128,27 @@ export function HomePage() {
       if (!uploadFile) return;
       setUploadDialogOpen(false);
       
-      if (uploadMode === "image") {
-          setSearchParams({}); 
-          setIsSearching(true);
-          setIsLoading(true);
-          try {
+      // Reset URL query karena upload search (image/doc) bersifat lokal state
+      setSearchParams({}); 
+      setIsSearching(true);
+      setIsLoading(true);
+
+      try {
+          if (uploadMode === "image") {
               const results = await searchBooksByImage(uploadFile);
               setSearchResults(results);
               setTotalBooks(results.length);
-          } catch (err) {
-              const msg = err instanceof Error ? err.message : "Search failed.";
-              setError(msg);
-          } finally {
-              setIsLoading(false);
+          } else {
+              const results = await searchBooksByDocument(uploadFile);
+              setSearchResults(results);
+              setTotalBooks(results.length);
           }
-      } else {
-          setSearchParams({ q: query }); 
+      } catch (err) {
+          const msg = err instanceof Error ? err.message : "Search failed.";
+          setError(msg);
+          setIsLoading(false);
+      } finally {
+          setIsLoading(false);
       }
   };
 
