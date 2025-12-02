@@ -28,9 +28,8 @@ type BookEntry struct {
 
 // Global Variables
 var (
-	pcaModel     *image.PCAModel
-	lsaModelText *text.LSAModel // Untuk Search By Text (Title Boosted)
-	lsaModelDoc  *text.LSAModel // Untuk Search By Document (Pure Content)
+	pcaModel *image.PCAModel
+	lsaModel *text.LSAModel
 )
 
 func resolveDataRoot() string {
@@ -47,26 +46,24 @@ func resolveDataRoot() string {
 	return "/data"
 }
 
-// Return 3 maps: Images, ContentForTextSearch (Boosted), ContentForDocSearch (Pure)
-func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, map[string]string, error) {
+// Return 2 maps: Images, ContentPure
+func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, error) {
 	mapperPath := filepath.Join(dataRoot, "mapper.json")
 	content, err := os.ReadFile(mapperPath)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
 	var mapper map[string]BookEntry
 	if err := json.Unmarshal(content, &mapper); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 
 	images := make(map[string]stdimage.Image)
-
-	docContentsText := make(map[string]string)
 	docContentsPure := make(map[string]string)
 
 	fmt.Printf("[LOADER] Memuat %d entri dari mapper...\n", len(mapper))
-
+	
 	for id, entry := range mapper {
 		// 1. Load Image
 		imgPath := filepath.Join(dataRoot, entry.Cover)
@@ -79,18 +76,11 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, ma
 		txtPath := filepath.Join(dataRoot, entry.Txt)
 		txtBytes, err := os.ReadFile(txtPath)
 		if err == nil {
-			rawContent := string(txtBytes)
-
-			// A. Versi Boosted (3x Judul) - Untuk Query Text Pendek
-			boosted := fmt.Sprintf("%s %s %s \n %s", entry.Title, entry.Title, entry.Title, rawContent)
-			docContentsText[id] = boosted
-
-			// B. Versi Pure - Untuk Query Dokumen
-			pure := fmt.Sprintf("%s", rawContent)
+			pure := string(txtBytes)
 			docContentsPure[id] = pure
 		}
 	}
-	return images, docContentsText, docContentsPure, nil
+	return images, docContentsPure, nil
 }
 
 func initModels(dataRoot string) error {
@@ -103,14 +93,14 @@ func initModels(dataRoot string) error {
 	var err error
 	pcaModel, err = image.LoadModel(pcaCacheDir)
 
-	// Kita butuh data mentah jika salah satu model perlu di-train
+	// Variable penampung data jika training diperlukan
 	var imagesMap map[string]stdimage.Image
-	var textDocs, pureDocs map[string]string
+	var pureDocs map[string]string
 	dataLoaded := false
 
 	if err != nil {
 		log.Printf("[INIT] Cache PCA miss. Loading data...")
-		imagesMap, textDocs, pureDocs, err = loadData(dataRoot)
+		imagesMap, pureDocs, err = loadData(dataRoot)
 		if err != nil {
 			return err
 		}
@@ -133,60 +123,26 @@ func initModels(dataRoot string) error {
 		}
 	}
 
-	// --- 2. LSA Model (Text Search - Title Boosted) ---
-	lsaTextCacheDir := filepath.Join(baseCacheDir, "lsa_text")
-	log.Println("[INIT] Memuat LSA Text Model...")
-
-	lsaModelText, err = text.LoadModel(lsaTextCacheDir)
+	// --- 2. LSA Model (Pure Content) ---
+	// Kita gunakan satu folder cache utama untuk LSA
+	lsaCacheDir := filepath.Join(baseCacheDir, "lsa_pure")
+	log.Println("[INIT] Memuat LSA Model (Pure)...")
+	
+	lsaModel, err = text.LoadModel(lsaCacheDir)
 	if err != nil {
-		log.Printf("[INIT] Cache LSA Text miss. Training...")
+		log.Printf("[INIT] Cache LSA Pure miss. Training...")
 		if !dataLoaded {
-			imagesMap, textDocs, pureDocs, err = loadData(dataRoot)
-			if err != nil {
-				return err
-			}
-			dataLoaded = true
-		}
-
-		if len(textDocs) > 0 {
-			k := 200
-			if len(textDocs) < k {
-				k = len(textDocs)
-			}
-			log.Printf("[TRAIN] Melatih LSA Text (Boosted)...")
-			lsaModelText, err = text.TrainLSA(textDocs, k)
-			if err != nil {
-				return err
-			}
-			lsaModelText.SaveModel(lsaTextCacheDir)
-		}
-	}
-
-	// --- 3. LSA Model (Doc Search - Pure Content) ---
-	lsaDocCacheDir := filepath.Join(baseCacheDir, "lsa_doc")
-	log.Println("[INIT] Memuat LSA Document Model...")
-
-	lsaModelDoc, err = text.LoadModel(lsaDocCacheDir)
-	if err != nil {
-		log.Printf("[INIT] Cache LSA Doc miss. Training...")
-		if !dataLoaded {
-			_, _, pureDocs, err = loadData(dataRoot)
-			if err != nil {
-				return err
-			}
+			_, pureDocs, err = loadData(dataRoot)
+			if err != nil { return err }
 		}
 
 		if len(pureDocs) > 0 {
 			k := 200
-			if len(pureDocs) < k {
-				k = len(pureDocs)
-			}
-			log.Printf("[TRAIN] Melatih LSA Document (Pure)...")
-			lsaModelDoc, err = text.TrainLSA(pureDocs, k)
-			if err != nil {
-				return err
-			}
-			lsaModelDoc.SaveModel(lsaDocCacheDir)
+			if len(pureDocs) < k { k = len(pureDocs) }
+			log.Printf("[TRAIN] Melatih LSA Pure Content...")
+			lsaModel, err = text.TrainLSA(pureDocs, k)
+			if err != nil { return err }
+			lsaModel.SaveModel(lsaCacheDir)
 		}
 	}
 
@@ -218,7 +174,7 @@ func main() {
 	}))
 
 	// Register Routes dengan 2 Model LSA
-	api.RegisterRoutes(r, repo, lsaModelText, lsaModelDoc, pcaModel)
+	api.RegisterRoutes(r, repo, lsaModel, pcaModel)
 
 	r.Static("/covers", filepath.Join(dataRoot, "covers"))
 

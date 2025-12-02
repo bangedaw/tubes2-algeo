@@ -2,17 +2,17 @@ package text
 
 import (
 	"math"
-
 	"github.com/IRK-23/algeo2-boelangoesonk/pkg/matrix"
 )
 
-func ComputeTFIDF(td *TermDocumentMatrix) *matrix.Matrix {
+func ComputeTFIDF(td *TermDocumentMatrix) (*matrix.Matrix, []float64) {
 	m := td.NumTerms
 	n := td.NumDocs
 
 	tfidf := matrix.New(m, n)
-
 	idf := make([]float64, m)
+
+	// Hitung IDF
 	for i := 0; i < m; i++ {
 		df := 0.0
 		for j := 0; j < n; j++ {
@@ -25,11 +25,10 @@ func ComputeTFIDF(td *TermDocumentMatrix) *matrix.Matrix {
 		}
 	}
 
+	// Hitung TF-IDF
 	for j := 0; j < n; j++ {
-		docTotalTerms := 0.0
-		for i := 0; i < m; i++ {
-			docTotalTerms += td.Matrix.At(i, j)
-		}
+		col := td.Matrix.GetCol(j)
+		docTotalTerms := matrix.VectorSum(col)
 
 		if docTotalTerms > 0 {
 			for i := 0; i < m; i++ {
@@ -43,47 +42,5 @@ func ComputeTFIDF(td *TermDocumentMatrix) *matrix.Matrix {
 		}
 	}
 
-	return tfidf
-}
-
-func ComputeTFIDFWithSmoothing(td *TermDocumentMatrix, smoothIDF bool) *matrix.Matrix {
-	m := td.NumTerms
-	n := td.NumDocs
-
-	tf := td.Matrix.Copy()
-	for j := 0 ; j < m ; j++ {
-		col := tf.GetCol(j)
-		total := matrix.VectorSum(col)
-
-		if total > 0 {
-			for i := 0 ; i < m ; i++ {
-				tf.Set(i, j, tf.At(i, j) / total)
-			}
-		}
-	}
-
-	idf := make([]float64, m)
-	for i:= 0 ; i < m ; i++ {
-		df := 0.0
-		for j := 0 ; j < n ; j++ {
-			if td.Matrix.At(i, j) > 0 {
-				df++
-			}
-		}
-
-		if smoothIDF {
-			idf[i] = math.Log10((float64(n) + 1.0) / (df + 1.0)) + 1.0
-		} else {
-			idf[i] = math.Log10(float64(n) / (1.0 + df))
-		}
-	}
-
-	tfidf := matrix.New(m, n)
-	for i := 0 ; i < m ; i++ {
-		for j := 0 ; j < n ; j++ {
-			tfidf.Set(i, j, tf.At(i, j)*idf[i])
-		}
-	}
-
-	return tfidf
+	return tfidf, idf
 }
