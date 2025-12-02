@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, ChevronLeft, ChevronRight, Paperclip, X, AlertCircle, FileText, Image as ImageIcon } from "lucide-react";
+import { Search, Paperclip, X, AlertCircle, FileText, Image as ImageIcon, ChevronRight, ChevronLeft } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "./ui/button";
 import {
@@ -20,9 +20,44 @@ import {
 } from "../services/searchService";
 import type { Book } from "../types/book";
 import { Footer } from "./Footer";
-import { motion, type TargetAndTransition, type Transition } from "framer-motion";
 
 const BOOKS_PER_PAGE = 8;
+
+const validateFileContent = async (file: File): Promise<{ isValid: boolean; error?: string }> => {
+  const buffer = await file.slice(0, 4).arrayBuffer(); // Baca 4 byte pertama
+  const bytes = new Uint8Array(buffer);
+  const header = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+
+  // Validasi Image (PNG/JPEG)
+  if (file.type.startsWith("image/")) {
+    if (header === "89504e47") return { isValid: true }; //Header PNG
+    if (header.startsWith("ffd8ff")) return { isValid: true }; // Header JPG
+
+    return { 
+      isValid: false, 
+      error: "File corrupt or invalid image format. Please upload a valid PNG or JPEG." 
+    };
+  }
+
+  // Validasi Text (.txt)
+  if (file.type === "text/plain" || file.name.endsWith(".txt")) {
+    const textBuffer = await file.slice(0, 2048).arrayBuffer(); // Ambil 2 KB Binary Content uploaded .txt
+    const textBytes = new Uint8Array(textBuffer);
+    
+    // File teks (UTF-8/ASCII) seharusnya tidak mengandung NULL BYTE (0x00)xt
+    for (let i = 0; i < textBytes.length; i++) {
+      if (textBytes[i] === 0x00) {
+        return { 
+          isValid: false, 
+          error: "Invalid text file. The file appears to be a binary file renamed to .txt." 
+        };
+      }
+    }
+    return { isValid: true };
+  }
+
+  return { isValid: false, error: "Unsupported file type." };
+};
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -49,34 +84,6 @@ export function HomePage() {
 
   const displayStart = totalBooks === 0 ? 0 : (currentPage - 1) * BOOKS_PER_PAGE + 1;
   const displayEnd = Math.min(currentPage * BOOKS_PER_PAGE, totalBooks);
-
-  // --- Helper: Generate Page Numbers [1, 2, ..., 10] ---
-  const generatePagination = (current: number, total: number) => {
-    const delta = 2; // Jumlah halaman di kiri/kanan halaman aktif
-    const range = [];
-    const rangeWithDots = [];
-    let l;
-
-    for (let i = 1; i <= total; i++) {
-      if (i === 1 || i === total || (i >= current - delta && i <= current + delta)) {
-        range.push(i);
-      }
-    }
-
-    for (const i of range) {
-      if (l) {
-        if (i - l === 2) {
-          rangeWithDots.push(l + 1);
-        } else if (i - l !== 1) {
-          rangeWithDots.push("...");
-        }
-      }
-      rangeWithDots.push(i);
-      l = i;
-    }
-
-    return rangeWithDots;
-  };
 
   // --- Effect: Handle Default Book Loading (Pagination) ---
   useEffect(() => {
@@ -138,18 +145,28 @@ export function HomePage() {
     if (!file) return;
 
     setError(null);
+    setUploadFile(null);
+    setPreviewUrl(null);
 
+    // Lakukan Validasi Konten File (Magic Numbers)
+    const validation = await validateFileContent(file);
+    if (!validation.isValid) {
+      setError(validation.error || "Invalid file.");
+      // Reset input agar user bisa upload ulang file yang sama jika mau
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    // Proses jika Valid
     if (file.type.startsWith("image/")) {
         setUploadMode("image");
         setUploadFile(file);
         setPreviewUrl(URL.createObjectURL(file));
     } 
-    else if (file.type === "text/plain") {
+    else if (file.type === "text/plain" || file.name.endsWith(".txt")) {
         setUploadMode("text");
         setUploadFile(file);
-        setPreviewUrl(null);
-    } else {
-        setError("Unsupported file type. Please upload an Image or .txt file.");
+        setPreviewUrl(null); 
     }
   };
 
@@ -157,7 +174,6 @@ export function HomePage() {
       if (!uploadFile) return;
       setUploadDialogOpen(false);
       
-      // Reset URL query karena upload search (image/doc) bersifat lokal state
       setSearchParams({}); 
       setIsSearching(true);
       setIsLoading(true);
@@ -193,36 +209,14 @@ export function HomePage() {
     fetchDefaultBooks();
   };
 
-  const fetchDefaultBooks = () => {
-    // Logic sudah di-handle oleh useEffect ketika searchParams kosong
-  };
-
-  // --- Animation Variants (Framer Motion) ---
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1
-      } as Transition
-    }
-  };
-
-  const itemVariants = {
-    hidden: { y: 20, opacity: 0 } as TargetAndTransition,
-    visible: {
-      y: 0,
-      opacity: 1,
-      transition: { type: "spring", stiffness: 100 } as Transition
-    } as TargetAndTransition
-  };
+  const fetchDefaultBooks = () => {};
 
   const displayBooks = isSearching
     ? searchResults?.map((r) => ({ ...r.book, similarity: r.similarity })) ?? []
     : books;
 
   return (
-    <div className="min-h-screen text-white flex flex-col">
+    <div className="min-h-screen text-white pb-20">
       
       <div className="pt-20 pb-8 px-6 text-center">
         <h1 
@@ -299,7 +293,15 @@ export function HomePage() {
                     onChange={handleFileUpload}
                     />
 
-                    {uploadFile && (
+                    {/* Tampilkan Error Khusus Upload di sini juga agar lebih terlihat */}
+                    {error && (
+                        <div className="text-xs text-red-400 bg-red-900/20 p-2 rounded border border-red-900/50 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4" />
+                            {error}
+                        </div>
+                    )}
+
+                    {uploadFile && !error && (
                         <div className="flex justify-between items-center bg-white/5 px-4 py-2 rounded">
                             <span className="text-sm truncate max-w-[200px]">{uploadFile.name}</span>
                             <button 
@@ -308,6 +310,7 @@ export function HomePage() {
                                     setUploadFile(null);
                                     setPreviewUrl(null);
                                     setQuery(""); 
+                                    setError(null);
                                 }}
                                 className="text-white/50 hover:text-red-400"
                             >
@@ -318,7 +321,7 @@ export function HomePage() {
 
                     <Button
                     onClick={executeUploadSearch}
-                    disabled={!uploadFile}
+                    disabled={!uploadFile || !!error}
                     className="w-full bg-gradient-to-r from-primary to-[#cc3700] text-white shadow-lg shadow-orange-900/20 hover:shadow-orange-600/40 hover:scale-[1.02] active:scale-95 transition-transform duration-300 border-0"
                     >
                     Search Artifacts
@@ -329,7 +332,7 @@ export function HomePage() {
         </div>
       </div>
 
-      <main className="max-w-7xl mx-auto px-6 mt-8 flex-1 w-full pb-20">
+      <main className="max-w-7xl mx-auto px-6 mt-8">
         {!isSearching && totalBooks > 0 && (
           <div className="flex justify-end mb-4">
             <span className="text-sm text-[#ff4500] font-mono">
@@ -338,7 +341,8 @@ export function HomePage() {
           </div>
         )}
 
-        {error && (
+        {/* Error Global (untuk Search API) */}
+        {error && !uploadDialogOpen && (
           <div className="p-4 bg-red-500/10 border border-red-500/20 text-red-200 rounded-lg mb-8 flex items-center gap-2">
             <AlertCircle className="w-5 h-5" />
             {error}
@@ -354,21 +358,12 @@ export function HomePage() {
           </div>
         ) : (
           <>
-            <motion.div 
-              className="grid grid-cols-2 md:grid-cols-4 gap-6"
-              variants={containerVariants}
-              initial="hidden"
-              animate="visible"
-              key={currentPage}
-            >
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
               {displayBooks.map((book) => (
-                <motion.div
+                <div
                   key={book.id}
-                  variants={itemVariants}
                   onClick={() => navigate(`/book/${book.id}`)}
                   className="group cursor-pointer flex flex-col h-full"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
                 >
                   <div className="aspect-[2/3] rounded-lg overflow-hidden bg-white/5 relative shadow-lg border border-white/5 group-hover:border-[#ff4500]/50 transition-colors">
                     <ImageWithFallback
@@ -389,9 +384,9 @@ export function HomePage() {
                         </div>
                     )}
                   </div>
-                </motion.div>
+                </div>
               ))}
-            </motion.div>
+            </div>
 
             {isSearching && displayBooks.length === 0 && !error && (
                 <div className="text-center py-20 text-white/40">
@@ -399,43 +394,24 @@ export function HomePage() {
                 </div>
             )}
 
-            {!isSearching && totalPages > 1 && (
-              <div className="flex justify-center items-center gap-2 mt-12 flex-wrap">
+            {!isSearching && (
+              <div className="flex justify-center gap-4 mt-10">
                 <Button
                   variant="outline"
-                  size="icon"
                   disabled={currentPage === 1}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500] bg-transparent text-white"
+                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500]"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </Button>
-
-                {generatePagination(currentPage, totalPages).map((page, idx) => (
-                  page === "..." ? (
-                    <span key={`dots-${idx}`} className="px-2 text-white/40">...</span>
-                  ) : (
-                    <Button
-                      key={page}
-                      variant={currentPage === page ? "default" : "outline"}
-                      onClick={() => setCurrentPage(Number(page))}
-                      className={`min-w-[36px] ${
-                        currentPage === page 
-                          ? "bg-[#ff4500] text-white hover:bg-[#ff4500]/90 border-none" 
-                          : "bg-transparent border-white/10 text-white hover:bg-white/5 hover:text-[#ff4500]"
-                      }`}
-                    >
-                      {page}
-                    </Button>
-                  )
-                ))}
-
+                <span className="py-2 text-white/50 font-mono text-sm">
+                  Page {currentPage} / {totalPages}
+                </span>
                 <Button
                   variant="outline"
-                  size="icon"
                   disabled={currentPage === totalPages}
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500] bg-transparent text-white"
+                  className="border-white/10 hover:bg-white/5 hover:text-[#ff4500]"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </Button>

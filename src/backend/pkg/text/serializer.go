@@ -15,6 +15,7 @@ type lsaMetadata struct {
 	DocToIndex     map[string]int `json:"doc_to_index"`
 	IndexToDoc     map[int]string `json:"index_to_doc"`
 	SingularValues []float64      `json:"singular_values"`
+	IDF 		   []float64	  `json:"idf"`
 }
 
 func (lsa *LSAModel) SaveModel(dir string) error {
@@ -30,6 +31,7 @@ func (lsa *LSAModel) SaveModel(dir string) error {
 		DocToIndex:     lsa.DocToIndex,
 		IndexToDoc:     lsa.IndexToDoc,
 		SingularValues: lsa.SVD.S,
+		IDF:			lsa.IDF,
 	}
 	
 	metaFile, err := os.Create(filepath.Join(dir, "lsa_metadata.json"))
@@ -103,5 +105,6 @@ func LoadModel(dir string) (*LSAModel, error) {
 		IndexToDoc:         meta.IndexToDoc,
 		DocumentEmbeddings: docEmb,
 		TermEmbeddings:     termEmb,
+		IDF:				meta.IDF,
 	}, nil
 }

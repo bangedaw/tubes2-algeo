@@ -15,6 +15,7 @@ type LSAModel struct {
 	IndexToDoc         map[int]string
 	DocumentEmbeddings *matrix.Matrix
 	TermEmbeddings     *matrix.Matrix
+	IDF                []float64
 }
 
 func TrainLSA(documents map[string]string, k int) (*LSAModel, error) {
@@ -27,7 +28,7 @@ func TrainLSA(documents map[string]string, k int) (*LSAModel, error) {
 		k = td.NumTerms
 	}
 
-	tfidf := ComputeTFIDF(td)
+	tfidf, idf := ComputeTFIDF(td)
 
 	svd, err := matrix.TruncatedSVD(tfidf, k, 5000, 1e-6)
 	if err != nil {
@@ -48,6 +49,7 @@ func TrainLSA(documents map[string]string, k int) (*LSAModel, error) {
 		IndexToDoc:         td.IndexToDoc,
 		DocumentEmbeddings: docEmbeddingsNorm,
 		TermEmbeddings:     termEmbeddings,
+		IDF:                idf,
 	}, nil
 }
 
@@ -124,13 +126,13 @@ func (lsa *LSAModel) QueryDocument(content string) ([]float64, error) {
 
 	totalTerms := float64(len(tokens))
 	if totalTerms == 0 {
-		totalTerms = 1
+		return nil, fmt.Errorf("query kosong setelah preprocessing")
 	}
 
 	for term, freq := range termFreq {
 		if termIdx, exists := lsa.TermToIndex[term]; exists {
 			tf := float64(freq) / totalTerms
-			queryVec[termIdx] = tf
+			queryVec[termIdx] = tf * lsa.IDF[termIdx]
 		}
 	}
 
@@ -139,7 +141,7 @@ func (lsa *LSAModel) QueryDocument(content string) ([]float64, error) {
 	actualK := len(lsa.SVD.S)
 	queryEmb := make([]float64, actualK)
 
-	for i := 0; i < actualK; i++ {
+	for i := range actualK {
 		sigma := lsa.SVD.S[i]
 		if sigma > 1e-15 {
 			queryEmb[i] = qU[i] / sigma
@@ -161,7 +163,7 @@ func (lsa *LSAModel) SearchByQuery(query string, k int) ([]string, []float64, er
 	n := lsa.DocumentEmbeddings.Rows()
 	similarities := make([]float64, n)
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		docEmb := lsa.DocumentEmbeddings.GetRow(i)
 		similarities[i] = matrix.CosineSimilarity(queryEmb, docEmb)
 	}

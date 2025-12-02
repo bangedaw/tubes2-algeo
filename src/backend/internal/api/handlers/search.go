@@ -18,38 +18,23 @@ import (
 )
 
 type SearchHandler struct {
-	repo        *books.Repository
-	lsaText     *pkgText.LSAModel
-	lsaDoc      *pkgText.LSAModel
-	pcaModel    *pkgImage.PCAModel
+	repo	 *books.Repository
+	lsaModel *pkgText.LSAModel
+	pcaModel *pkgImage.PCAModel
 }
 
-func NewSearchHandler(repo *books.Repository, lsaText *pkgText.LSAModel, lsaDoc *pkgText.LSAModel, pca *pkgImage.PCAModel) *SearchHandler {
+func NewSearchHandler(repo *books.Repository, lsa *pkgText.LSAModel, pca *pkgImage.PCAModel) *SearchHandler {
 	return &SearchHandler{
 		repo:     repo,
-		lsaText:  lsaText,
-		lsaDoc:   lsaDoc,
+		lsaModel: lsa,
 		pcaModel: pca,
 	}
 }
 
-func calculateTitleScore(query, title string) float64 {
-	query = strings.ToLower(query)
-	title = strings.ToLower(title)
-	if query == title {
-		return 100.0 
-	}
-	if strings.Contains(title, query) {
-		return 50.0
-	}
-	return 0.0
-}
-
-// SearchText menggunakan lsaText (Title Boosted)
+// SearchText handles simple title substring matching
 func (h *SearchHandler) SearchText(c *gin.Context) {
 	var req struct {
 		Query string `json:"query"`
-		K     int    `json:"k"`
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -57,74 +42,33 @@ func (h *SearchHandler) SearchText(c *gin.Context) {
 		return
 	}
 
-	if req.K <= 0 {
-		req.K = 10
-	}
+	query := strings.ToLower(req.Query)
+	var results []gin.H
 
-	similarIDs, scores, err := h.lsaText.SearchByQuery(req.Query, 100)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "LSA Search failed: " + err.Error()})
-		return
-	}
-
-    
-    finalScores := make(map[string]float64)
-	booksMap := make(map[string]books.Book)
-
-	for i, id := range similarIDs {
-		if book, ok := h.repo.GetByID(id); ok {
-			booksMap[id] = book
-			finalScores[id] = (scores[i] * 100) * 0.5
-		}
-	}
-
+	// Iterasi semua buku di repository
 	allBooks := h.repo.Page(1, h.repo.Total())
+	
 	for _, book := range allBooks {
-		titleScore := calculateTitleScore(req.Query, book.Title)
-		if titleScore > 0 {
-			currentScore := finalScores[book.ID]
-			finalScores[book.ID] = currentScore + (titleScore * 0.8)
-			booksMap[book.ID] = book
-		}
-	}
-
-	type resultItem struct {
-		Book  books.Book
-		Score float64
-	}
-
-	var sortedResults []resultItem
-	for id, score := range finalScores {
-		if score > 0 {
-			sortedResults = append(sortedResults, resultItem{
-				Book:  booksMap[id],
-				Score: score,
+		titleLower := strings.ToLower(book.Title)
+		
+		// Cek Substring
+		if strings.Contains(titleLower, query) {
+			results = append(results, gin.H{
+				"book":       book,
+				"similarity": 100.0,
 			})
 		}
 	}
 
-	sort.Slice(sortedResults, func(i, j int) bool {
-		return sortedResults[i].Score > sortedResults[j].Score
-	})
-
-	limit := req.K
-	if limit > len(sortedResults) {
-		limit = len(sortedResults)
+	// Jika tidak ada hasil
+	if len(results) == 0 {
+		results = []gin.H{} // Empty array, not null
 	}
 
-	finalResponse := make([]gin.H, limit)
-	for i := 0; i < limit; i++ {
-		item := sortedResults[i]
-		finalResponse[i] = gin.H{
-			"book":       item.Book,
-			"similarity": item.Score,
-		}
-	}
-
-	c.JSON(http.StatusOK, gin.H{"data": finalResponse})
+	c.JSON(http.StatusOK, gin.H{"data": results})
 }
 
-// SearchDocument menggunakan lsaDoc (Pure Content)
+// SearchDocument menggunakan LSA (Pure Content)
 func (h *SearchHandler) SearchDocument(c *gin.Context) {
 	fileHeader, err := c.FormFile("document")
 	if err != nil {
@@ -150,24 +94,50 @@ func (h *SearchHandler) SearchDocument(c *gin.Context) {
 	k, _ := strconv.Atoi(kStr)
 	if k <= 0 { k = 10 }
 
-	similarIDs, scores, err := h.lsaDoc.SearchByQuery(queryContent, k)
+	// Gunakan LSA Model (Pure)
+	similarIDs, scores, err := h.lsaModel.SearchByQuery(queryContent, k)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "LSA Search failed: " + err.Error()})
 		return
 	}
 
-	results := make([]gin.H, 0)
+	// Mapping hasil
+	type resultItem struct {
+		Book  books.Book
+		Score float64
+	}
+	var candidates []resultItem
+
 	for i, id := range similarIDs {
 		book, ok := h.repo.GetByID(id)
 		if ok {
-			results = append(results, gin.H{
-				"book":       book,
-				"similarity": scores[i] * 100,
+			candidates = append(candidates, resultItem{
+				Book:  book,
+				Score: scores[i] * 100,
 			})
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": results})
+	sort.Slice(candidates, func(i, j int) bool {
+		diff := candidates[i].Score - candidates[j].Score
+		if diff > 0.00001 {
+			return true
+		}
+		if diff < -0.00001 {
+			return false
+		}
+		return candidates[i].Book.Title < candidates[j].Book.Title
+	})
+
+	finalResponse := make([]gin.H, len(candidates))
+	for i, item := range candidates {
+		finalResponse[i] = gin.H{
+			"book":       item.Book,
+			"similarity": item.Score,
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": finalResponse})
 }
 
 func (h *SearchHandler) SearchImage(c *gin.Context) {
