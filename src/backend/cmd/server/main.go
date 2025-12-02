@@ -139,7 +139,7 @@ func initModels(dataRoot string) error {
 		if len(pureDocs) > 0 {
 			k := 200
 			if len(pureDocs) < k { k = len(pureDocs) }
-			log.Printf("[TRAIN] Melatih LSA Pure Content...")
+			log.Printf("[TRAIN] Melatih LSA Pure Content (k=%d)...", k)
 			lsaModel, err = text.TrainLSA(pureDocs, k)
 			if err != nil { return err }
 			lsaModel.SaveModel(lsaCacheDir)
