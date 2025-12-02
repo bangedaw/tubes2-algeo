@@ -1,20 +1,18 @@
 package image
 
 import (
+	"math"
 	"sort"
 
 	"github.com/IRK-23/algeo2-boelangoesonk/pkg/matrix"
 )
 
-// SearchResult represents a single match result.
 type SearchResult struct {
 	Filename   string  `json:"filename"`
 	Distance   float64 `json:"distance"`
 	Similarity float64 `json:"similarity"`
 }
 
-// FindSimilarImages finds the top N most similar images to the query vector.
-// Uses Euclidean distance between coefficient vectors
 func (model *PCAModel) FindSimilarImages(queryCoeffs []float64, topN int) []SearchResult {
 	numImages := model.ProjectedData.Cols()
 	results := make([]SearchResult, numImages)
@@ -24,7 +22,12 @@ func (model *PCAModel) FindSimilarImages(queryCoeffs []float64, topN int) []Sear
 
 		dist := matrix.EuclideanDistance(queryCoeffs, dbCoeffs)
 
-		similarityScore := (1.0 / (1.0 + dist)) * 100.0
+		scaleFactor := 50000.0
+		similarityScore := math.Exp(-dist/scaleFactor) * 100.0
+
+		if similarityScore < 0 {
+			similarityScore = 0
+		}
 
 		filename := ""
 		if i < len(model.Filenames) {
@@ -37,7 +40,7 @@ func (model *PCAModel) FindSimilarImages(queryCoeffs []float64, topN int) []Sear
 			Similarity: similarityScore,
 		}
 	}
-	// Sort by Distance Ascending
+
 	sort.Slice(results, func(i, j int) bool {
 		return results[i].Similarity > results[j].Similarity
 	})

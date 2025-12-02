@@ -61,7 +61,7 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, ma
 	}
 
 	images := make(map[string]stdimage.Image)
-	
+
 	docContentsText := make(map[string]string)
 	docContentsPure := make(map[string]string)
 
@@ -95,14 +95,14 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, ma
 
 func initModels(dataRoot string) error {
 	baseCacheDir := filepath.Join(dataRoot, "cache")
-	
+
 	// --- 1. PCA Model ---
 	pcaCacheDir := filepath.Join(baseCacheDir, "pca")
 	log.Println("[INIT] Memuat PCA Model...")
-	
+
 	var err error
 	pcaModel, err = image.LoadModel(pcaCacheDir)
-	
+
 	// Kita butuh data mentah jika salah satu model perlu di-train
 	var imagesMap map[string]stdimage.Image
 	var textDocs, pureDocs map[string]string
@@ -119,11 +119,15 @@ func initModels(dataRoot string) error {
 		if len(imagesMap) > 0 {
 			X, filenames := image.CreateDataMatrix(imagesMap)
 			k := 100
-			if len(imagesMap) < k { k = len(imagesMap) }
-			
+			if len(imagesMap) < k {
+				k = len(imagesMap)
+			}
+
 			log.Printf("[TRAIN] Melatih PCA (k=%d)...", k)
 			pcaModel, err = image.TrainPCA(X, k)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			pcaModel.Filenames = filenames
 			pcaModel.SaveModel(pcaCacheDir)
 		}
@@ -132,22 +136,28 @@ func initModels(dataRoot string) error {
 	// --- 2. LSA Model (Text Search - Title Boosted) ---
 	lsaTextCacheDir := filepath.Join(baseCacheDir, "lsa_text")
 	log.Println("[INIT] Memuat LSA Text Model...")
-	
+
 	lsaModelText, err = text.LoadModel(lsaTextCacheDir)
 	if err != nil {
 		log.Printf("[INIT] Cache LSA Text miss. Training...")
 		if !dataLoaded {
 			imagesMap, textDocs, pureDocs, err = loadData(dataRoot)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			dataLoaded = true
 		}
 
 		if len(textDocs) > 0 {
 			k := 200
-			if len(textDocs) < k { k = len(textDocs) }
+			if len(textDocs) < k {
+				k = len(textDocs)
+			}
 			log.Printf("[TRAIN] Melatih LSA Text (Boosted)...")
 			lsaModelText, err = text.TrainLSA(textDocs, k)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			lsaModelText.SaveModel(lsaTextCacheDir)
 		}
 	}
@@ -155,21 +165,27 @@ func initModels(dataRoot string) error {
 	// --- 3. LSA Model (Doc Search - Pure Content) ---
 	lsaDocCacheDir := filepath.Join(baseCacheDir, "lsa_doc")
 	log.Println("[INIT] Memuat LSA Document Model...")
-	
+
 	lsaModelDoc, err = text.LoadModel(lsaDocCacheDir)
 	if err != nil {
 		log.Printf("[INIT] Cache LSA Doc miss. Training...")
 		if !dataLoaded {
 			_, _, pureDocs, err = loadData(dataRoot)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 		}
 
 		if len(pureDocs) > 0 {
 			k := 200
-			if len(pureDocs) < k { k = len(pureDocs) }
+			if len(pureDocs) < k {
+				k = len(pureDocs)
+			}
 			log.Printf("[TRAIN] Melatih LSA Document (Pure)...")
 			lsaModelDoc, err = text.TrainLSA(pureDocs, k)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			lsaModelDoc.SaveModel(lsaDocCacheDir)
 		}
 	}

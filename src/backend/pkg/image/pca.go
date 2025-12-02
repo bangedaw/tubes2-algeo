@@ -6,7 +6,6 @@ import (
 	"github.com/IRK-23/algeo2-boelangoesonk/pkg/matrix"
 )
 
-// PCAModel stores the state required for projecting new images and retrieval.
 type PCAModel struct {
 	MeanVector    []float64      // Average image vector (μ)
 	EigenFaces    *matrix.Matrix // Top k eigenvectors (Uk)
@@ -32,7 +31,7 @@ func TrainPCA(X *matrix.Matrix, k int) (*PCAModel, error) {
 	}
 
 	// 3. Compute SVD on Centered Data
-	svdResult, err := matrix.TruncatedSVD(X, k, 30, 1e-5)
+	svdResult, err := matrix.TruncatedSVD(X, k, 2000, 1e-6)
 	if err != nil {
 		return nil, fmt.Errorf("PCA training failed during SVD: %w", err)
 	}
