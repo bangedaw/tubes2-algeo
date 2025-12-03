@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, Paperclip, X, AlertCircle, FileText, Image as ImageIcon, ChevronRight, ChevronLeft } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Paperclip, X, AlertCircle, FileText, Image as ImageIcon } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "./ui/button";
 import {
@@ -24,33 +24,22 @@ import { Footer } from "./Footer";
 const BOOKS_PER_PAGE = 8;
 
 const validateFileContent = async (file: File): Promise<{ isValid: boolean; error?: string }> => {
-  const buffer = await file.slice(0, 4).arrayBuffer(); // Baca 4 byte pertama
+  const buffer = await file.slice(0, 4).arrayBuffer();
   const bytes = new Uint8Array(buffer);
   const header = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
 
-  // Validasi Image (PNG/JPEG)
   if (file.type.startsWith("image/")) {
-    if (header === "89504e47") return { isValid: true }; //Header PNG
-    if (header.startsWith("ffd8ff")) return { isValid: true }; // Header JPG
-
-    return { 
-      isValid: false, 
-      error: "File corrupt or invalid image format. Please upload a valid PNG or JPEG." 
-    };
+    if (header === "89504e47") return { isValid: true };
+    if (header.startsWith("ffd8ff")) return { isValid: true };
+    return { isValid: false, error: "File corrupt or invalid image format." };
   }
 
-  // Validasi Text (.txt)
   if (file.type === "text/plain" || file.name.endsWith(".txt")) {
-    const textBuffer = await file.slice(0, 2048).arrayBuffer(); // Ambil 2 KB Binary Content uploaded .txt
+    const textBuffer = await file.slice(0, 2048).arrayBuffer();
     const textBytes = new Uint8Array(textBuffer);
-    
-    // File teks (UTF-8/ASCII) seharusnya tidak mengandung NULL BYTE (0x00)xt
     for (let i = 0; i < textBytes.length; i++) {
       if (textBytes[i] === 0x00) {
-        return { 
-          isValid: false, 
-          error: "Invalid text file. The file appears to be a binary file renamed to .txt." 
-        };
+        return { isValid: false, error: "Invalid text file (binary detected)." };
       }
     }
     return { isValid: true };
@@ -64,19 +53,29 @@ export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // --- State ---
+  // Derived state from URL for pagination
+  const pageParam = parseInt(searchParams.get("page") || "1", 10);
+  const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+
+  const setPage = (newPage: number) => {
+    setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.set("page", newPage.toString());
+        return next;
+    });
+    window.scrollTo(0, 0);
+  };
+
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [isSearching, setIsSearching] = useState(!!searchParams.get("q"));
   const [searchResults, setSearchResults] = useState<SearchResultItem[] | null>(null);
 
-  const [currentPage, setCurrentPage] = useState(1);
   const [books, setBooks] = useState<Book[]>([]);
   const [totalBooks, setTotalBooks] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // --- Upload State ---
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -85,27 +84,9 @@ export function HomePage() {
   const displayStart = totalBooks === 0 ? 0 : (currentPage - 1) * BOOKS_PER_PAGE + 1;
   const displayEnd = Math.min(currentPage * BOOKS_PER_PAGE, totalBooks);
 
-  // --- Effect: Handle Default Book Loading (Pagination) ---
-  useEffect(() => {
-    if (!searchParams.get("q")) {
-        setIsLoading(true);
-        getBooks(currentPage, BOOKS_PER_PAGE)
-        .then((res) => {
-            setBooks(res.data);
-            setTotalBooks(res.total);
-            setTotalPages(res.totalPages);
-            setSearchResults(null);
-            setIsSearching(false);
-        })
-        .catch((err) => setError(err.message))
-        .finally(() => setIsLoading(false));
-    }
-  }, [currentPage, searchParams]);
-
-  // --- Effect: Handle Search from URL ---
   useEffect(() => {
     const urlQuery = searchParams.get("q");
-    
+
     if (urlQuery) {
         setQuery(urlQuery);
         setIsSearching(true);
@@ -113,8 +94,19 @@ export function HomePage() {
     } else {
         setQuery("");
         setIsSearching(false);
+        
+        setIsLoading(true);
+        getBooks(currentPage, BOOKS_PER_PAGE)
+        .then((res) => {
+            setBooks(res.data);
+            setTotalBooks(res.total);
+            setTotalPages(res.totalPages);
+            setSearchResults(null);
+        })
+        .catch((err) => setError(err.message))
+        .finally(() => setIsLoading(false));
     }
-  }, [searchParams]); 
+  }, [currentPage, searchParams]);
 
   const performTextSearch = async (textQuery: string) => {
       setIsLoading(true);
@@ -137,7 +129,7 @@ export function HomePage() {
       clearSearch();
       return;
     }
-    setSearchParams({ q: query }); 
+    setSearchParams({ q: query, page: "1" }); 
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -148,16 +140,13 @@ export function HomePage() {
     setUploadFile(null);
     setPreviewUrl(null);
 
-    // Lakukan Validasi Konten File (Magic Numbers)
     const validation = await validateFileContent(file);
     if (!validation.isValid) {
       setError(validation.error || "Invalid file.");
-      // Reset input agar user bisa upload ulang file yang sama jika mau
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
-    // Proses jika Valid
     if (file.type.startsWith("image/")) {
         setUploadMode("image");
         setUploadFile(file);
@@ -201,19 +190,21 @@ export function HomePage() {
     setQuery("");
     setSearchResults(null);
     setIsSearching(false);
-    setCurrentPage(1);
     setUploadFile(null);
     setPreviewUrl(null);
     setError(null);
     setSearchParams({}); 
-    fetchDefaultBooks();
   };
-
-  const fetchDefaultBooks = () => {};
 
   const displayBooks = isSearching
     ? searchResults?.map((r) => ({ ...r.book, similarity: r.similarity })) ?? []
     : books;
+
+  const handleBookClick = (bookId: string) => {
+      navigate(`/book/${bookId}`, { 
+          state: { fromSearchParams: searchParams.toString() } 
+      });
+  };
 
   return (
     <div className="min-h-screen text-white pb-20">
@@ -293,7 +284,6 @@ export function HomePage() {
                     onChange={handleFileUpload}
                     />
 
-                    {/* Tampilkan Error Khusus Upload di sini juga agar lebih terlihat */}
                     {error && (
                         <div className="text-xs text-red-400 bg-red-900/20 p-2 rounded border border-red-900/50 flex items-center gap-2">
                             <AlertCircle className="w-4 h-4" />
@@ -322,7 +312,7 @@ export function HomePage() {
                     <Button
                     onClick={executeUploadSearch}
                     disabled={!uploadFile || !!error}
-                    className="w-full bg-gradient-to-r from-primary to-[#cc3700] text-white shadow-lg shadow-orange-900/20 hover:shadow-orange-600/40 hover:scale-[1.02] active:scale-95 transition-transform duration-300 border-0"
+                    className="w-full blood-button"
                     >
                     Search Artifacts
                     </Button>
@@ -341,7 +331,6 @@ export function HomePage() {
           </div>
         )}
 
-        {/* Error Global (untuk Search API) */}
         {error && !uploadDialogOpen && (
           <div className="p-4 bg-red-500/10 border border-red-500/20 text-red-200 rounded-lg mb-8 flex items-center gap-2">
             <AlertCircle className="w-5 h-5" />
@@ -362,7 +351,7 @@ export function HomePage() {
               {displayBooks.map((book) => (
                 <div
                   key={book.id}
-                  onClick={() => navigate(`/book/${book.id}`)}
+                  onClick={() => handleBookClick(book.id)}
                   className="group cursor-pointer flex flex-col h-full"
                 >
                   <div className="aspect-[2/3] rounded-lg overflow-hidden bg-white/5 relative shadow-lg border border-white/5 group-hover:border-[#ff4500]/50 transition-colors">
@@ -399,7 +388,7 @@ export function HomePage() {
                 <Button
                   variant="outline"
                   disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setPage(Math.max(1, currentPage - 1))}
                   className="border-white/10 hover:bg-white/5 hover:text-[#ff4500]"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -410,7 +399,7 @@ export function HomePage() {
                 <Button
                   variant="outline"
                   disabled={currentPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
                   className="border-white/10 hover:bg-white/5 hover:text-[#ff4500]"
                 >
                   <ChevronRight className="w-4 h-4" />

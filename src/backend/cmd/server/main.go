@@ -173,7 +173,6 @@ func main() {
 		MaxAge:           12 * time.Hour,
 	}))
 
-	// Register Routes dengan 2 Model LSA
 	api.RegisterRoutes(r, repo, lsaModel, pcaModel)
 
 	r.Static("/covers", filepath.Join(dataRoot, "covers"))

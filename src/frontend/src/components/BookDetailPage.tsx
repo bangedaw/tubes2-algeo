@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom"; // Tambahkan useLocation
 import { getBookById } from "../services/bookService";
 import { getRecommendations, type SearchResultItem } from "../services/searchService";
 import { ImageWithFallback } from "../figma/ImageWithFallback";
@@ -10,6 +10,7 @@ import { Footer } from "./Footer";
 export function BookDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation(); // Akses state navigasi
   
   const [book, setBook] = useState<Book | null>(null);
   const [recommendations, setRecommendations] = useState<SearchResultItem[]>([]);
@@ -19,7 +20,6 @@ export function BookDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     window.scrollTo(0, 0);
 
@@ -40,6 +40,16 @@ export function BookDetailPage() {
       }
   };
 
+  const handleBack = () => {
+      const prevParams = location.state?.fromSearchParams;
+      
+      if (prevParams) {
+          navigate(`/?${prevParams}`);
+      } else {
+          navigate("/");
+      }
+  };
+
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center text-white/50">
         <div className="flex flex-col items-center gap-4">
@@ -53,11 +63,10 @@ export function BookDetailPage() {
 
   return (
     <div className="min-h-screen text-white pb-20">
-        {/* Navbar Sticky */}
         <nav className="sticky top-0 z-50 bg-[#0a0a0a]/90 backdrop-blur-xl border-b border-white/5 py-4 px-6 shadow-md">
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
                 <button 
-                    onClick={() => navigate("/")} 
+                    onClick={handleBack}
                     className="flex items-center gap-2 text-white/70 hover:text-[#ff4500] transition-colors shrink-0"
                 >
                     <ArrowLeft className="w-5 h-5"/> 
@@ -77,10 +86,8 @@ export function BookDetailPage() {
             </div>
         </nav>
 
-        {/* Main Content Container */}
         <div className="max-w-7xl mx-auto px-6 mt-10">
             
-            {/* --- TOP SECTION: Split Layout (Cover Left, Content Right) --- */}
             <div className="grid lg:grid-cols-12 gap-10 mb-16">
                 
                 <div className="lg:col-span-4">
@@ -99,7 +106,6 @@ export function BookDetailPage() {
                     </div>
                 </div>
 
-                {/* Right Column: Title, Content Box */}
                 <div className="lg:col-span-8 flex flex-col h-full">
                     <div className="mb-3">
                         <h1 className="text-4xl md:text-5xl font-bold font-serif leading-tight text-white mb-3">{book.title}</h1>
@@ -124,7 +130,6 @@ export function BookDetailPage() {
                 </div>
             </div>
 
-            {/* --- BOTTOM SECTION: Related Artifacts --- */}
             <div className="border-t border-white/10 pt-10">
                 <h3 className="text-3xl font-serif mb-8 border-l-4 border-[#ff4500] pl-4 text-white">Related Artifacts</h3>
                 
@@ -133,7 +138,9 @@ export function BookDetailPage() {
                         {recommendations.map(rec => (
                             <div 
                                 key={rec.book.id} 
-                                onClick={() => navigate(`/book/${rec.book.id}`)} 
+                                onClick={() => navigate(`/book/${rec.book.id}`, { 
+                                    state: { fromSearchParams: location.state?.fromSearchParams || "" } 
+                                })} 
                                 className="cursor-pointer group flex flex-col h-full"
                             >
                                 <div className="aspect-[2/3] rounded-lg overflow-hidden relative border border-white/5 shadow-lg group-hover:border-[#ff4500]/50 transition-colors">
