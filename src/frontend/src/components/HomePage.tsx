@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, ChevronLeft, ChevronRight, Paperclip, X, AlertCircle, FileText, Image as ImageIcon } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { motion, type Variants } from "framer-motion"; // REVISI: Import type Variants
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -22,6 +23,26 @@ import type { Book } from "../types/book";
 import { Footer } from "./Footer";
 
 const BOOKS_PER_PAGE = 8;
+
+const containerVariants: Variants = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.1 
+    }
+  }
+};
+
+const itemVariants: Variants = {
+  hidden: { opacity: 0, scale: 0.8, y: 20 },
+  show: { 
+    opacity: 1, 
+    scale: 1, 
+    y: 0,
+    transition: { type: "spring", stiffness: 300, damping: 24 } 
+  }
+};
 
 const validateFileContent = async (file: File): Promise<{ isValid: boolean; error?: string }> => {
   const buffer = await file.slice(0, 4).arrayBuffer();
@@ -53,7 +74,6 @@ export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Derived state from URL for pagination
   const pageParam = parseInt(searchParams.get("page") || "1", 10);
   const currentPage = isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
 
@@ -347,10 +367,17 @@ export function HomePage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            {/* Animasi Grid */}
+            <motion.div 
+                className="grid grid-cols-2 md:grid-cols-4 gap-6"
+                variants={containerVariants}
+                initial="hidden"
+                animate="show"
+            >
               {displayBooks.map((book) => (
-                <div
+                <motion.div
                   key={book.id}
+                  variants={itemVariants}
                   onClick={() => handleBookClick(book.id)}
                   className="group cursor-pointer flex flex-col h-full"
                 >
@@ -373,9 +400,9 @@ export function HomePage() {
                         </div>
                     )}
                   </div>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
 
             {isSearching && displayBooks.length === 0 && !error && (
                 <div className="text-center py-20 text-white/40">
