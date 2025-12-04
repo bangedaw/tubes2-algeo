@@ -63,7 +63,7 @@ func loadData(dataRoot string) (map[string]stdimage.Image, map[string]string, er
 	docContentsPure := make(map[string]string)
 
 	fmt.Printf("[LOADER] Memuat %d entri dari mapper...\n", len(mapper))
-	
+
 	for id, entry := range mapper {
 		// 1. Load Image
 		imgPath := filepath.Join(dataRoot, entry.Cover)
@@ -108,7 +108,7 @@ func initModels(dataRoot string) error {
 
 		if len(imagesMap) > 0 {
 			X, filenames := image.CreateDataMatrix(imagesMap)
-			k := 100
+			k := 250
 			if len(imagesMap) < k {
 				k = len(imagesMap)
 			}
@@ -127,21 +127,27 @@ func initModels(dataRoot string) error {
 	// Kita gunakan satu folder cache utama untuk LSA
 	lsaCacheDir := filepath.Join(baseCacheDir, "lsa_pure")
 	log.Println("[INIT] Memuat LSA Model (Pure)...")
-	
+
 	lsaModel, err = text.LoadModel(lsaCacheDir)
 	if err != nil {
 		log.Printf("[INIT] Cache LSA Pure miss. Training...")
 		if !dataLoaded {
 			_, pureDocs, err = loadData(dataRoot)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 		}
 
 		if len(pureDocs) > 0 {
 			k := 200
-			if len(pureDocs) < k { k = len(pureDocs) }
+			if len(pureDocs) < k {
+				k = len(pureDocs)
+			}
 			log.Printf("[TRAIN] Melatih LSA Pure Content (k=%d)...", k)
 			lsaModel, err = text.TrainLSA(pureDocs, k)
-			if err != nil { return err }
+			if err != nil {
+				return err
+			}
 			lsaModel.SaveModel(lsaCacheDir)
 		}
 	}
