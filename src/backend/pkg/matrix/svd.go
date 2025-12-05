@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"sort"
 	"time"
 )
 
@@ -172,10 +171,12 @@ func svdViaATA(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 	v := eigenvectors
 	numComponents := len(eigenvalues)
 	singularValues := make([]float64, numComponents)
-	
+
 	for i := 0; i < numComponents; i++ {
 		val := eigenvalues[i]
-		if val < 0 { val = 0 }
+		if val < 0 {
+			val = 0
+		}
 		singularValues[i] = math.Sqrt(val)
 	}
 
@@ -243,7 +244,9 @@ func svdViaAAT(a *Matrix, k int, maxIter int, tolerance float64, reduced bool) (
 	singularValues := make([]float64, numComponents)
 	for i := 0; i < numComponents; i++ {
 		val := eigenvalues[i]
-		if val < 0 { val = 0 }
+		if val < 0 {
+			val = 0
+		}
 		singularValues[i] = math.Sqrt(val)
 	}
 
@@ -345,30 +348,6 @@ func (svd *SVDResult) Rank(tolerance float64) int {
 	return rank
 }
 
-// ConditionNumber returns the condition number
-func (svd *SVDResult) ConditionNumber() float64 {
-	if len(svd.S) == 0 {
-		return math.Inf(1)
-	}
-	smallest := svd.S[len(svd.S)-1]
-	if smallest < 1e-15 {
-		return math.Inf(1)
-	}
-	return svd.S[0] / smallest
-}
-
-// FrobeniusNormError computes ||A - A_k||_F for rank-k approximation
-func (svd *SVDResult) FrobeniusNormError(k int) float64 {
-	if k >= len(svd.S) {
-		return 0
-	}
-	sumSquares := 0.0
-	for i := k; i < len(svd.S); i++ {
-		sumSquares += svd.S[i] * svd.S[i]
-	}
-	return math.Sqrt(sumSquares)
-}
-
 // VarianceExplained returns the proportion of variance explained by first k components
 func (svd *SVDResult) VarianceExplained(k int) float64 {
 	if k > len(svd.S) {
@@ -405,159 +384,4 @@ func (svd *SVDResult) CumulativeVarianceExplained() []float64 {
 		cumulative[i] = sum / totalVar
 	}
 	return cumulative
-}
-
-// VerifySVD verifies that U*Σ*V^T ≈ A and that U, V are orthogonal
-func VerifySVD(a *Matrix, svd *SVDResult, tolerance float64) error {
-	reconstructed := svd.Reconstruct()
-	errorNorm := FrobeniusNorm(Sub(a, reconstructed))
-	if errorNorm > tolerance {
-		return fmt.Errorf("reconstruction error too large: %.2e > %.2e", errorNorm, tolerance)
-	}
-	utu := Multiply(Transpose(svd.U), svd.U)
-	identity := Identity(svd.U.Cols())
-	uError := FrobeniusNorm(Sub(utu, identity))
-	if uError > tolerance {
-		return fmt.Errorf("matrix U not orthogonal, error: %.2e", uError)
-	}
-	vtv := Multiply(Transpose(svd.V), svd.V)
-	identity = Identity(svd.V.Cols())
-	vError := FrobeniusNorm(Sub(vtv, identity))
-	if vError > tolerance {
-		return fmt.Errorf("matrix V not orthogonal, error: %.2e", vError)
-	}
-	return nil
-}
-
-// CompactSVD returns the compact SVD (only non-zero singular values)
-func CompactSVD(a *Matrix, maxIter int, tolerance float64) (*SVDResult, error) {
-	result, err := SVD(a, maxIter, tolerance)
-	if err != nil {
-		return nil, err
-	}
-	k := 0
-	for _, s := range result.S {
-		if s > tolerance {
-			k++
-		} else {
-			break
-		}
-	}
-	if k == 0 {
-		return nil, fmt.Errorf("matrix has no non-zero singular values")
-	}
-	result.U = result.U.SubMatrix(0, result.U.Rows(), 0, k)
-	result.S = result.S[:k]
-	result.V = result.V.SubMatrix(0, result.V.Rows(), 0, k)
-	result.SingularMatrix = Diagonal(result.S)
-	return result, nil
-}
-
-// PseudoInverse computes the Moore-Penrose pseudoinverse using SVD
-func PseudoInverse(a *Matrix, maxIter int, tolerance float64) (*Matrix, error) {
-	svd, err := SVD(a, maxIter, tolerance)
-	if err != nil {
-		return nil, err
-	}
-	sigmaInv := make([]float64, len(svd.S))
-	for i, s := range svd.S {
-		if s > tolerance {
-			sigmaInv[i] = 1.0 / s
-		} else {
-			sigmaInv[i] = 0.0
-		}
-	}
-	m := svd.U.Rows()
-	n := svd.V.Rows()
-	sigmaPlusMatrix := New(n, m)
-	for i := 0; i < min(n, m); i++ {
-		if i < len(sigmaInv) {
-			sigmaPlusMatrix.data[i*sigmaPlusMatrix.stride+i] = sigmaInv[i]
-		}
-	}
-	temp := Multiply(svd.V, sigmaPlusMatrix)
-	return Multiply(temp, Transpose(svd.U)), nil
-}
-
-// LowRankApproximation creates rank-k approximation of matrix
-func LowRankApproximation(a *Matrix, k int, maxIter int, tolerance float64) (*Matrix, error) {
-	svd, err := TruncatedSVD(a, k, maxIter, tolerance)
-	if err != nil {
-		return nil, err
-	}
-	return svd.Reconstruct(), nil
-}
-
-// SVDSolve solves Ax = b using SVD
-func SVDSolve(a *Matrix, b []float64, maxIter int, tolerance float64) ([]float64, error) {
-	if a.rows != len(b) {
-		return nil, fmt.Errorf("dimension mismatch: A has %d rows, b has %d elements", a.rows, len(b))
-	}
-	aPinv, err := PseudoInverse(a, maxIter, tolerance)
-	if err != nil {
-		return nil, err
-	}
-	return MultiplyVector(aPinv, b), nil
-}
-
-// SingularValuePair represents a singular value with its left and right vectors
-type SingularValuePair struct {
-	SingularValue float64
-	LeftVector    []float64
-	RightVector   []float64
-}
-
-// GetTopKSingularPairs returns the top k singular value triplets
-func (svd *SVDResult) GetTopKSingularPairs(k int) []SingularValuePair {
-	if k > len(svd.S) {
-		k = len(svd.S)
-	}
-	pairs := make([]SingularValuePair, k)
-	for i := 0; i < k; i++ {
-		pairs[i] = SingularValuePair{
-			SingularValue: svd.S[i],
-			LeftVector:    svd.U.GetCol(i),
-			RightVector:   svd.V.GetCol(i),
-		}
-	}
-	return pairs
-}
-
-// SortSingularValues sorts singular values and corresponding vectors in descending order
-func (svd *SVDResult) SortSingularValues() {
-	n := len(svd.S)
-	indices := make([]int, n)
-	for i := 0; i < n; i++ {
-		indices[i] = i
-	}
-	sort.Slice(indices, func(i, j int) bool {
-		return svd.S[indices[i]] > svd.S[indices[j]]
-	})
-	sortedS := make([]float64, n)
-	for i, idx := range indices {
-		sortedS[i] = svd.S[idx]
-	}
-	svd.S = sortedS
-	sortedU := New(svd.U.Rows(), svd.U.Cols())
-	for i, idx := range indices {
-		col := svd.U.GetCol(idx)
-		sortedU.SetCol(i, col)
-	}
-	svd.U = sortedU
-	sortedV := New(svd.V.Rows(), svd.V.Cols())
-	for i, idx := range indices {
-		col := svd.V.GetCol(idx)
-		sortedV.SetCol(i, col)
-	}
-	svd.V = sortedV
-	svd.SingularMatrix = Diagonal(svd.S)
-}
-
-// TotalVariance returns the total variance
-func (svd *SVDResult) TotalVariance() float64 {
-	total := 0.0
-	for _, s := range svd.S {
-		total += s * s
-	}
-	return total
 }

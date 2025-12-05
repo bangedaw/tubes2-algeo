@@ -172,52 +172,6 @@ func EuclideanDistance(a, b []float64) float64 {
 	return math.Sqrt(sum)
 }
 
-// ManhattanDistance computes the Manhattan (L1) distance
-func ManhattanDistance(a, b []float64) float64 {
-	if len(a) != len(b) {
-		panic(fmt.Sprintf("vector length mismatch: %d vs %d", len(a), len(b)))
-	}
-
-	sum := 0.0
-	for i := 0; i < len(a); i++ {
-		sum += math.Abs(a[i] - b[i])
-	}
-	return sum
-}
-
-// ChebyshevDistance computes the Chebyshev (L∞) distance
-func ChebyshevDistance(a, b []float64) float64 {
-	if len(a) != len(b) {
-		panic(fmt.Sprintf("vector length mismatch: %d vs %d", len(a), len(b)))
-	}
-
-	maxDiff := 0.0
-	for i := 0; i < len(a); i++ {
-		diff := math.Abs(a[i] - b[i])
-		if diff > maxDiff {
-			maxDiff = diff
-		}
-	}
-	return maxDiff
-}
-
-// MinkowskiDistance computes the Minkowski distance with parameter p
-func MinkowskiDistance(a, b []float64, p float64) float64 {
-	if len(a) != len(b) {
-		panic(fmt.Sprintf("vector length mismatch: %d vs %d", len(a), len(b)))
-	}
-
-	if p == 2.0 {
-		return EuclideanDistance(a, b)
-	}
-
-	sum := 0.0
-	for i := 0; i < len(a); i++ {
-		sum += math.Pow(math.Abs(a[i]-b[i]), p)
-	}
-	return math.Pow(sum, 1.0/p)
-}
-
 // ============================================================================
 // Similarity Metrics (for LSA Text Search)
 // ============================================================================
@@ -239,7 +193,7 @@ func CosineSimilarity(a, b []float64) float64 {
 	}
 
 	similarity := dotProd / (normA * normB)
-	
+
 	// Clamp to [-1, 1] due to numerical errors
 	if similarity > 1.0 {
 		similarity = 1.0
@@ -255,65 +209,6 @@ func CosineDistance(a, b []float64) float64 {
 	return 1.0 - CosineSimilarity(a, b)
 }
 
-// PearsonCorrelation computes Pearson correlation coefficient
-func PearsonCorrelation(a, b []float64) float64 {
-	if len(a) != len(b) {
-		panic(fmt.Sprintf("vector length mismatch: %d vs %d", len(a), len(b)))
-	}
-
-	n := len(a)
-	if n == 0 {
-		return 0
-	}
-
-	meanA := VectorMean(a)
-	meanB := VectorMean(b)
-
-	numerator := 0.0
-	sumSqA := 0.0
-	sumSqB := 0.0
-
-	for i := 0; i < n; i++ {
-		diffA := a[i] - meanA
-		diffB := b[i] - meanB
-		numerator += diffA * diffB
-		sumSqA += diffA * diffA
-		sumSqB += diffB * diffB
-	}
-
-	denominator := math.Sqrt(sumSqA * sumSqB)
-	if denominator < 1e-15 {
-		return 0.0
-	}
-
-	return numerator / denominator
-}
-
-// JaccardSimilarity computes Jaccard similarity for binary vectors
-func JaccardSimilarity(a, b []float64) float64 {
-	if len(a) != len(b) {
-		panic(fmt.Sprintf("vector length mismatch: %d vs %d", len(a), len(b)))
-	}
-
-	intersection := 0.0
-	union := 0.0
-
-	for i := 0; i < len(a); i++ {
-		if a[i] != 0 || b[i] != 0 {
-			union += 1.0
-			if a[i] != 0 && b[i] != 0 {
-				intersection += 1.0
-			}
-		}
-	}
-
-	if union < 1e-15 {
-		return 0.0
-	}
-
-	return intersection / union
-}
-
 // ============================================================================
 // Matrix Column/Row Operations
 // ============================================================================
@@ -321,117 +216,117 @@ func JaccardSimilarity(a, b []float64) float64 {
 // MeanCenterColumns subtracts mean from each column (for PCA preprocessing)
 func MeanCenterColumns(m *Matrix) *Matrix {
 	result := m.Copy()
-	
+
 	for j := 0; j < m.cols; j++ {
 		col := m.GetCol(j)
 		mean := VectorMean(col)
-		
+
 		for i := 0; i < m.rows; i++ {
 			result.data[i*result.stride+j] -= mean
 		}
 	}
-	
+
 	return result
 }
 
 // MeanCenterRows subtracts mean from each row
 func MeanCenterRows(m *Matrix) *Matrix {
 	result := m.Copy()
-	
+
 	for i := 0; i < m.rows; i++ {
 		row := m.GetRow(i)
 		mean := VectorMean(row)
-		
+
 		for j := 0; j < m.cols; j++ {
 			result.data[i*result.stride+j] -= mean
 		}
 	}
-	
+
 	return result
 }
 
 // StandardizeColumns standardizes each column to mean=0, std=1
 func StandardizeColumns(m *Matrix) *Matrix {
 	result := m.Copy()
-	
+
 	for j := 0; j < m.cols; j++ {
 		col := m.GetCol(j)
 		mean := VectorMean(col)
 		std := VectorStd(col)
-		
+
 		if std < 1e-15 {
 			std = 1.0 // Avoid division by zero
 		}
-		
+
 		for i := 0; i < m.rows; i++ {
 			result.data[i*result.stride+j] = (m.data[i*m.stride+j] - mean) / std
 		}
 	}
-	
+
 	return result
 }
 
 // NormalizeColumns normalizes each column to unit length
 func NormalizeColumns(m *Matrix) *Matrix {
 	result := m.Copy()
-	
+
 	for j := 0; j < m.cols; j++ {
 		col := m.GetCol(j)
 		norm := VectorNorm(col)
-		
+
 		if norm < 1e-15 {
 			continue
 		}
-		
+
 		for i := 0; i < m.rows; i++ {
 			result.data[i*result.stride+j] /= norm
 		}
 	}
-	
+
 	return result
 }
 
 // NormalizeRows normalizes each row to unit length
 func NormalizeRows(m *Matrix) *Matrix {
 	result := m.Copy()
-	
+
 	for i := 0; i < m.rows; i++ {
 		row := m.GetRow(i)
 		norm := VectorNorm(row)
-		
+
 		if norm < 1e-15 {
 			continue
 		}
-		
+
 		for j := 0; j < m.cols; j++ {
 			result.data[i*result.stride+j] /= norm
 		}
 	}
-	
+
 	return result
 }
 
 // ComputeColumnMeans returns mean of each column
 func ComputeColumnMeans(m *Matrix) []float64 {
 	means := make([]float64, m.cols)
-	
+
 	for j := 0; j < m.cols; j++ {
 		col := m.GetCol(j)
 		means[j] = VectorMean(col)
 	}
-	
+
 	return means
 }
 
 // ComputeRowMeans returns mean of each row
 func ComputeRowMeans(m *Matrix) []float64 {
 	means := make([]float64, m.rows)
-	
+
 	for i := 0; i < m.rows; i++ {
 		row := m.GetRow(i)
 		means[i] = VectorMean(row)
 	}
-	
+
 	return means
 }
 
@@ -444,10 +339,10 @@ func ComputeRowMeans(m *Matrix) []float64 {
 func PairwiseEuclideanDistances(m *Matrix) *Matrix {
 	n := m.rows
 	distances := New(n, n)
-	
+
 	for i := 0; i < n; i++ {
 		rowI := m.GetRow(i)
-		
+
 		for j := i; j < n; j++ {
 			if i == j {
 				distances.data[i*distances.stride+j] = 0.0
@@ -459,7 +354,7 @@ func PairwiseEuclideanDistances(m *Matrix) *Matrix {
 			}
 		}
 	}
-	
+
 	return distances
 }
 
@@ -469,10 +364,10 @@ func PairwiseEuclideanDistances(m *Matrix) *Matrix {
 func PairwiseCosineSimilarities(m *Matrix) *Matrix {
 	n := m.rows
 	similarities := New(n, n)
-	
+
 	for i := 0; i < n; i++ {
 		rowI := m.GetRow(i)
-		
+
 		for j := i; j < n; j++ {
 			if i == j {
 				similarities.data[i*similarities.stride+j] = 1.0
@@ -484,43 +379,13 @@ func PairwiseCosineSimilarities(m *Matrix) *Matrix {
 			}
 		}
 	}
-	
+
 	return similarities
 }
 
 // ============================================================================
 // Utility Functions
 // ============================================================================
-
-// Clamp restricts a value to a range [min, max]
-func Clamp(val, min, max float64) float64 {
-	if val < min {
-		return min
-	}
-	if val > max {
-		return max
-	}
-	return val
-}
-
-// Linspace generates n evenly spaced values between start and end
-func Linspace(start, end float64, n int) []float64 {
-	if n <= 0 {
-		return nil
-	}
-	if n == 1 {
-		return []float64{start}
-	}
-
-	result := make([]float64, n)
-	step := (end - start) / float64(n-1)
-	
-	for i := 0; i < n; i++ {
-		result[i] = start + float64(i)*step
-	}
-	
-	return result
-}
 
 // ArgMax returns the index of the maximum value in a slice
 func ArgMax(v []float64) int {

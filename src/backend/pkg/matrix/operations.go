@@ -51,7 +51,7 @@ func Multiply(a, b *Matrix) *Matrix {
 	bt := Transpose(b)
 
 	numWorkers := runtime.NumCPU()
-	
+
 	if a.rows < 64 || (a.rows*a.cols*b.cols) < 100000 {
 		numWorkers = 1
 	}
@@ -63,7 +63,7 @@ func Multiply(a, b *Matrix) *Matrix {
 		wg.Add(1)
 		go func(workerID int) {
 			defer wg.Done()
-			
+
 			startRow := workerID * rowsPerWorker
 			endRow := startRow + rowsPerWorker
 			if endRow > a.rows {
@@ -93,12 +93,12 @@ func MultiplyVector(a *Matrix, v []float64) []float64 {
 	}
 
 	result := make([]float64, a.rows)
-	
+
 	numWorkers := runtime.NumCPU()
 	if a.rows < 1000 {
 		numWorkers = 1
 	}
-	
+
 	var wg sync.WaitGroup
 	rowsPerWorker := (a.rows + numWorkers - 1) / numWorkers
 
@@ -108,7 +108,9 @@ func MultiplyVector(a *Matrix, v []float64) []float64 {
 			defer wg.Done()
 			start := workerID * rowsPerWorker
 			end := start + rowsPerWorker
-			if end > a.rows { end = a.rows }
+			if end > a.rows {
+				end = a.rows
+			}
 
 			for i := start; i < end; i++ {
 				sum := 0.0
@@ -120,34 +122,14 @@ func MultiplyVector(a *Matrix, v []float64) []float64 {
 		}(w)
 	}
 	wg.Wait()
-	
-	return result
-}
 
-// Scale multiplies all elements by a scalar: B = c * A
-func Scale(a *Matrix, scalar float64) *Matrix {
-	result := New(a.rows, a.cols)
-	for i := 0; i < a.rows; i++ {
-		for j := 0; j < a.cols; j++ {
-			result.data[i*result.stride+j] = a.data[i*a.stride+j] * scalar
-		}
-	}
 	return result
-}
-
-// ScaleInPlace multiplies all elements by a scalar in-place
-func (m *Matrix) ScaleInPlace(scalar float64) {
-	for i := 0; i < m.rows; i++ {
-		for j := 0; j < m.cols; j++ {
-			m.data[i*m.stride+j] *= scalar
-		}
-	}
 }
 
 // Transpose returns the transpose of the matrix with Parallel optimization
 func Transpose(a *Matrix) *Matrix {
 	result := New(a.cols, a.rows)
-	
+
 	numWorkers := runtime.NumCPU()
 	if a.rows*a.cols < 100000 {
 		numWorkers = 1
@@ -162,7 +144,9 @@ func Transpose(a *Matrix) *Matrix {
 			defer wg.Done()
 			start := workerID * rowsPerWorker
 			end := start + rowsPerWorker
-			if end > a.rows { end = a.rows }
+			if end > a.rows {
+				end = a.rows
+			}
 
 			for i := start; i < end; i++ {
 				for j := 0; j < a.cols; j++ {
@@ -353,60 +337,6 @@ func Rank(a *Matrix) int {
 	return rank
 }
 
-// SolveUpperTriangular solves Ux = b where U is upper triangular
-func SolveUpperTriangular(u *Matrix, b []float64) []float64 {
-	if !u.IsSquare() {
-		panic("upper triangular solver requires square matrix")
-	}
-	if u.rows != len(b) {
-		panic("dimension mismatch in triangular solver")
-	}
-
-	n := u.rows
-	x := make([]float64, n)
-
-	for i := n - 1; i >= 0; i-- {
-		diag := u.data[i*u.stride+i]
-		if math.Abs(diag) < 1e-15 {
-			panic(fmt.Sprintf("singular matrix: zero diagonal at row %d", i))
-		}
-
-		sum := b[i]
-		for j := i + 1; j < n; j++ {
-			sum -= u.data[i*u.stride+j] * x[j]
-		}
-		x[i] = sum / diag
-	}
-	return x
-}
-
-// SolveLowerTriangular solves Lx = b where L is lower triangular
-func SolveLowerTriangular(l *Matrix, b []float64) []float64 {
-	if !l.IsSquare() {
-		panic("lower triangular solver requires square matrix")
-	}
-	if l.rows != len(b) {
-		panic("dimension mismatch in triangular solver")
-	}
-
-	n := l.rows
-	x := make([]float64, n)
-
-	for i := 0; i < n; i++ {
-		diag := l.data[i*l.stride+i]
-		if math.Abs(diag) < 1e-15 {
-			panic(fmt.Sprintf("singular matrix: zero diagonal at row %d", i))
-		}
-
-		sum := b[i]
-		for j := 0; j < i; j++ {
-			sum -= l.data[i*l.stride+j] * x[j]
-		}
-		x[i] = sum / diag
-	}
-	return x
-}
-
 func min(a, b int) int {
 	if a < b {
 		return a
@@ -419,50 +349,4 @@ func max(a, b int) int {
 		return a
 	}
 	return b
-}
-
-// AppendColumns appends matrix B as columns to matrix A
-func AppendColumns(a, b *Matrix) *Matrix {
-	if a.rows != b.rows {
-		panic(fmt.Sprintf("row dimension mismatch for column append: %d vs %d", a.rows, b.rows))
-	}
-
-	result := New(a.rows, a.cols+b.cols)
-	colsA := a.cols
-	colsB := b.cols
-
-	for i := 0; i < a.rows; i++ {
-		srcA := a.data[i*a.stride : i*a.stride+colsA]
-		dstA := result.data[i*result.stride : i*result.stride+colsA]
-		copy(dstA, srcA)
-
-		srcB := b.data[i*b.stride : i*b.stride+colsB]
-		dstB := result.data[i*result.stride+colsA : i*result.stride+colsA+colsB]
-		copy(dstB, srcB)
-	}
-	return result
-}
-
-// AppendRows appends matrix B as rows to matrix A
-func AppendRows(a, b *Matrix) *Matrix {
-	if a.cols != b.cols {
-		panic(fmt.Sprintf("column dimension mismatch for row append: %d vs %d", a.cols, b.cols))
-	}
-
-	result := New(a.rows+b.rows, a.cols)
-	cols := a.cols
-	rowsA := a.rows
-
-	for i := 0; i < a.rows; i++ {
-		src := a.data[i*a.stride : i*a.stride+cols]
-		dst := result.data[i*result.stride : i*result.stride+cols]
-		copy(dst, src)
-	}
-
-	for i := 0; i < b.rows; i++ {
-		src := b.data[i*b.stride : i*b.stride+cols]
-		dst := result.data[(rowsA+i)*result.stride : (rowsA+i)*result.stride+cols]
-		copy(dst, src)
-	}
-	return result
 }

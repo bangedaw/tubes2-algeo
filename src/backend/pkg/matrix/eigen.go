@@ -70,89 +70,6 @@ func PowerIteration(a *Matrix, maxIter int, tolerance float64) (float64, []float
 	return eigenvalue, v, fmt.Errorf("power iteration did not converge after %d iterations", maxIter)
 }
 
-// InversePowerIteration finds the smallest magnitude eigenvalue and eigenvector
-func InversePowerIteration(a *Matrix, maxIter int, tolerance float64) (float64, []float64, error) {
-	if !a.IsSquare() {
-		return 0, nil, fmt.Errorf("inverse power iteration requires square matrix")
-	}
-
-	n := a.rows
-
-	// Initialize with random vector
-	v := make([]float64, n)
-	for i := 0; i < n; i++ {
-		v[i] = 1.0 / math.Sqrt(float64(n))
-	}
-
-	// LU decomposition for solving linear systems
-	lu, perm, err := luDecomposition(a)
-	if err != nil {
-		return 0, nil, fmt.Errorf("LU decomposition failed: %v", err)
-	}
-
-	var eigenvalue float64
-
-	for iter := 0; iter < maxIter; iter++ {
-		// Solve A * v_new = v
-		vNew, err := solveLU(lu, perm, v)
-		if err != nil {
-			return 0, nil, err
-		}
-
-		// Normalize
-		norm := vectorNorm(vNew)
-		if norm < 1e-15 {
-			return 0, nil, fmt.Errorf("zero vector encountered")
-		}
-
-		for i := 0; i < n; i++ {
-			vNew[i] /= norm
-		}
-
-		// Rayleigh quotient
-		av := MultiplyVector(a, vNew)
-		eigenvalue = dotProduct(vNew, av)
-
-		// Check convergence
-		diff := 0.0
-		for i := 0; i < n; i++ {
-			diff += (vNew[i] - v[i]) * (vNew[i] - v[i])
-		}
-
-		if math.Sqrt(diff) < tolerance {
-			return eigenvalue, vNew, nil
-		}
-
-		v = vNew
-	}
-
-	return eigenvalue, v, nil
-}
-
-// ShiftedInversePowerIteration finds eigenvalue closest to a shift value
-func ShiftedInversePowerIteration(a *Matrix, shift float64, maxIter int, tolerance float64) (float64, []float64, error) {
-	if !a.IsSquare() {
-		return 0, nil, fmt.Errorf("requires square matrix")
-	}
-
-	n := a.rows
-
-	// Create (A - shift*I)
-	aShifted := a.Copy()
-	for i := 0; i < n; i++ {
-		aShifted.data[i*aShifted.stride+i] -= shift
-	}
-
-	// Use inverse power iteration on shifted matrix
-	lambda, v, err := InversePowerIteration(aShifted, maxIter, tolerance)
-	if err != nil {
-		return 0, nil, err
-	}
-
-	// The eigenvalue of A is lambda + shift
-	return lambda + shift, v, nil
-}
-
 // QRAlgorithm computes all eigenvalues of a symmetric matrix using QR iteration
 func QRAlgorithm(a *Matrix, maxIter int, tolerance float64) ([]float64, error) {
 	if !a.IsSquare() {
@@ -392,20 +309,6 @@ func FindTopKEigenPairs(a *Matrix, k int, maxIter int, tolerance float64) ([]Eig
 	return pairs, nil
 }
 
-// RayleighQuotient computes the Rayleigh quotient: λ = (v^T * A * v) / (v^T * v)
-// Used for estimating eigenvalue given an approximate eigenvector
-func RayleighQuotient(a *Matrix, v []float64) float64 {
-	av := MultiplyVector(a, v)
-	numerator := dotProduct(v, av)
-	denominator := dotProduct(v, v)
-
-	if math.Abs(denominator) < 1e-15 {
-		return 0
-	}
-
-	return numerator / denominator
-}
-
 // VerifyEigenPair checks if (λ, v) is an eigenvalue-eigenvector pair of A
 // Returns the residual norm ||A*v - λ*v||
 // Residual should be close to zero for valid eigen-pairs
@@ -427,100 +330,6 @@ func VerifyEigenPair(a *Matrix, eigenvalue float64, eigenvector []float64) float
 	}
 
 	return math.Sqrt(residual)
-}
-
-// ============================================================================
-// Helper Functions for LU Decomposition and Solving Linear Systems
-// ============================================================================
-
-// luDecomposition performs LU decomposition with partial pivoting
-// Returns LU matrix (L and U combined) and permutation array
-func luDecomposition(a *Matrix) (*Matrix, []int, error) {
-	if !a.IsSquare() {
-		return nil, nil, fmt.Errorf("LU decomposition requires square matrix")
-	}
-
-	n := a.rows
-	lu := a.Copy() // Contiguous copy
-	perm := make([]int, n)
-	for i := 0; i < n; i++ {
-		perm[i] = i
-	}
-
-	for k := 0; k < n-1; k++ {
-		// Find pivot (partial pivoting for numerical stability)
-		pivotRow := k
-		maxVal := math.Abs(lu.data[k*lu.stride+k])
-		for i := k + 1; i < n; i++ {
-			val := math.Abs(lu.data[i*lu.stride+k])
-			if val > maxVal {
-				maxVal = val
-				pivotRow = i
-			}
-		}
-
-		// Swap rows if needed
-		if pivotRow != k {
-			lu.SwapRows(k, pivotRow)
-			perm[k], perm[pivotRow] = perm[pivotRow], perm[k]
-		}
-
-		// Check for singular matrix
-		if math.Abs(lu.data[k*lu.stride+k]) < 1e-15 {
-			return nil, nil, fmt.Errorf("singular matrix detected at row %d", k)
-		}
-
-		// Gaussian elimination
-		for i := k + 1; i < n; i++ {
-			// Store multiplier in lower triangular part
-			lu.data[i*lu.stride+k] /= lu.data[k*lu.stride+k]
-
-			// Update remaining submatrix
-			for j := k + 1; j < n; j++ {
-				lu.data[i*lu.stride+j] -= lu.data[i*lu.stride+k] * lu.data[k*lu.stride+j]
-			}
-		}
-	}
-
-	return lu, perm, nil
-}
-
-// solveLU solves LU * x = b using forward and back substitution
-func solveLU(lu *Matrix, perm []int, b []float64) ([]float64, error) {
-	n := lu.rows
-
-	// Apply permutation to b
-	pb := make([]float64, n)
-	for i := 0; i < n; i++ {
-		pb[i] = b[perm[i]]
-	}
-
-	// Forward substitution for L*y = pb (L has unit diagonal)
-	y := make([]float64, n)
-	for i := 0; i < n; i++ {
-		sum := pb[i]
-		for j := 0; j < i; j++ {
-			sum -= lu.data[i*lu.stride+j] * y[j]
-		}
-		y[i] = sum
-	}
-
-	// Back substitution for U*x = y
-	x := make([]float64, n)
-	for i := n - 1; i >= 0; i-- {
-		diag := lu.data[i*lu.stride+i]
-		if math.Abs(diag) < 1e-15 {
-			return nil, fmt.Errorf("singular matrix: zero diagonal at row %d", i)
-		}
-
-		sum := y[i]
-		for j := i + 1; j < n; j++ {
-			sum -= lu.data[i*lu.stride+j] * x[j]
-		}
-		x[i] = sum / diag
-	}
-
-	return x, nil
 }
 
 // ============================================================================
@@ -546,18 +355,4 @@ func vectorNorm(v []float64) float64 {
 		sum += v[i] * v[i]
 	}
 	return math.Sqrt(sum)
-}
-
-// normalizeVector normalizes a vector to unit length
-func normalizeVector(v []float64) []float64 {
-	norm := vectorNorm(v)
-	if norm < 1e-15 {
-		return v
-	}
-
-	result := make([]float64, len(v))
-	for i := 0; i < len(v); i++ {
-		result[i] = v[i] / norm
-	}
-	return result
 }
